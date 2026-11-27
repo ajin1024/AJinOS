@@ -130,8 +130,10 @@ export function VersionsPanel({ windowsUpdate, progress, toast }) {
         setFeedback(null);
       } else if (confirmation) {
         statusRef.current?.scrollIntoView({ block: "nearest" });
-        await window.studio.versions(confirmation.action, confirmation.id);
-        setFeedback({ text: "正在重启桌面端…" });
+        const next = await window.studio.versions(confirmation.action, confirmation.id);
+        if (confirmation.action === "apply" && ["waiting", "error"].includes(next?.state))
+          setFeedback({ text: next.message || "暂时不能更新，请稍后重试", error: true });
+        else setFeedback({ text: "正在重启桌面端…" });
       }
     } catch (error) {
       showError(String(error.message || error).replace(/^Error invoking remote method '[^']+': Error: /, ""));
@@ -158,6 +160,15 @@ export function VersionsPanel({ windowsUpdate, progress, toast }) {
   const releaseTag = stableTag.test(runningTag || "") ? runningTag : undefined;
   const nextLabel = installed ? update?.tag : latest?.label;
   const canInstall = Boolean(!installed && latest && canSwitch);
+  const canApply = Boolean(installed && desktop && update?.state === "waiting");
+  const installPending = Boolean(
+    installed && update?.tag && ["downloading", "preparing", "installing"].includes(update.state),
+  );
+  const installLabel = installPending
+    ? update.state === "downloading"
+      ? "正在下载安装包"
+      : "正在准备更新"
+    : "立即更新并重启";
   const canCheck = desktop && (!installed || (update && ["idle", "current", "error"].includes(update.state)));
   let status = "尚未检查更新";
   if (installed) {
@@ -173,7 +184,7 @@ export function VersionsPanel({ windowsUpdate, progress, toast }) {
 
   const switchPrompt = confirmation && (
     <div className="sc-version-confirm" ref={confirmRef} tabIndex={-1} role="group" aria-label="确认版本切换">
-      <strong>{confirmation.action === "update" ? "更新并重启桌面端？" : "回滚并重启桌面端？"}</strong>
+      <strong>{confirmation.action === "rollback" ? "回滚并重启桌面端？" : "更新并重启桌面端？"}</strong>
       <p>
         将切换到 {confirmation.label}。项目、规则与任务记录继续使用当前数据。
         有任务运行或排队时，需要等任务空闲后再切换。
@@ -249,17 +260,22 @@ export function VersionsPanel({ windowsUpdate, progress, toast }) {
             <h3>
               发现新版本 <span>{nextLabel}</span>
             </h3>
-            {canInstall && (
+            {(canInstall || canApply || installPending) && (
               <Button
                 theme="solid"
-                disabled={Boolean(busy)}
-                onClick={() => setConfirmation({ action: "update", id: latest.id, label: latest.label })}
+                loading={installPending}
+                disabled={Boolean(busy) || installPending}
+                onClick={() =>
+                  canInstall
+                    ? setConfirmation({ action: "update", id: latest.id, label: latest.label })
+                    : setConfirmation({ action: "apply", label: update.tag })
+                }
               >
-                更新并重启
+                {canInstall ? "更新并重启" : installLabel}
               </Button>
             )}
           </div>
-          {confirmation?.action === "update" && switchPrompt}
+          {["update", "apply"].includes(confirmation?.action) && switchPrompt}
           <ReleaseNotes text={installed ? update.notes : latest.notes} />
         </section>
       )}
