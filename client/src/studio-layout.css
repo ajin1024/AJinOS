@@ -117,21 +117,6 @@
 #app #nav .rail-control:disabled {
   cursor: default;
 }
-.rail-theme-wrap {
-  position: relative;
-}
-#rail-theme-picker {
-  position: absolute;
-  z-index: 1;
-  bottom: 0;
-  left: calc(100% + 10px);
-  width: min(230px, calc(100vw - 64px));
-  padding: 8px;
-  border: 1px solid var(--ui-line);
-  border-radius: 10px;
-  background: var(--ui-panel);
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--ui-shadow) 16%, transparent);
-}
 .studio-update-dot {
   position: absolute;
   top: 6px;
@@ -140,18 +125,6 @@
   height: 7px;
   border-radius: 50%;
   background: var(--ui-warn);
-}
-#rail-theme-picker .studio-theme-pill {
-  height: 54px;
-  display: flex;
-  flex-flow: column nowrap;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  font-size: 11px;
-}
-#rail-theme-picker .studio-theme-pill .semi-icon {
-  font-size: 17px;
 }
 #engine-dot.engine-online {
   background: var(--ui-success);
