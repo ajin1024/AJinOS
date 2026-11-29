@@ -1,6 +1,7 @@
 // The protocol's own checks, with no state behind them: the hub applies them at its door, and a worker applies them to
 // an Agent's receipt before handing it in, while the Agent can still be asked to write it again.
 import { InputError } from "../kernel/errors.ts";
+import { deliveryProblem, type Delivery } from "./delivery.ts";
 import { taskReportProblem, type TaskReport } from "./task-status.ts";
 
 export const EVENT_TYPE = /^[a-z][a-z0-9_.-]{0,63}$/;
@@ -30,6 +31,7 @@ export type Result = {
   session?: string;
   usage?: Usage;
   task?: TaskReport;
+  delivery?: Delivery;
   ask?: Ask[];
   notice?: Notice[];
   resolve?: { card: number; reason: string }[];
@@ -167,6 +169,7 @@ export function parseResult(input: unknown): Result {
       "session",
       "usage",
       "task",
+      "delivery",
       "ask",
       "notice",
       "resolve",
@@ -187,6 +190,10 @@ export function parseResult(input: unknown): Result {
     const problem = taskReportProblem(result.task);
     if (problem) throw new InputError(problem);
     if (!["done", "nothing"].includes(result.outcome as string)) throw new InputError("task 只能随正常结束的轮次提交");
+  }
+  if (result.delivery !== undefined) {
+    const problem = deliveryProblem(result.delivery);
+    if (problem) throw new InputError(problem);
   }
   if (!listOf(result.ask, 5, validAsk)) {
     throw new InputError("ask 每一项要有 title、text 和 2 到 5 个 options，recommend 是其中一个的序号，最多 5 项");

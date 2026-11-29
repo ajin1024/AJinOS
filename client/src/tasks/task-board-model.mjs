@@ -33,7 +33,7 @@ export function boardColumnFor(entry) {
   if (["running", "human_working"].includes(w.status)) {
     return "in_progress";
   }
-  if (["queued", "waiting_external", "needs_followup"].includes(w.status)) {
+  if (["queued", "waiting_external", "needs_followup", "pending_merge"].includes(w.status)) {
     return "todo";
   }
   // confirmation, assignment, pending_confirmation, confirming, awaiting_confirmation, awaiting_project, paused

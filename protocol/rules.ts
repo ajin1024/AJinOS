@@ -14,6 +14,7 @@ export class RulesError extends Error {
 
 const ACCESS = ["read", "edit", "full"];
 const WORKSPACES = ["shared", "worktree"];
+const DELIVERIES = ["branch", "pr", "merge"];
 const TELLS = ["always", "needed", "never"];
 const ID = /^[a-z][a-z0-9-]*$/;
 const TYPE_PATTERN = /^(\*|[a-z][a-z0-9_.-]{0,63}(\.\*)?)$/;
@@ -100,6 +101,7 @@ function checkRule(issues: string[], rules: Rules, rule: Rule, names: Set<string
     ["flow", isFlow, FLOW, true],
     ["access", (value) => ACCESS.includes(value as string), `只能是 ${ACCESS.join("、")}`, true],
     ["workspace", (value) => WORKSPACES.includes(value as string), `只能是 ${WORKSPACES.join("、")}`, true],
+    ["delivery", (value) => DELIVERIES.includes(value as string), `只能是 ${DELIVERIES.join("、")}`, true],
     ["model", isText, NOT_EMPTY, true],
     ["effort", isText, NOT_EMPTY, true],
     ["speed", isText, NOT_EMPTY, true],
@@ -139,6 +141,9 @@ function checkRule(issues: string[], rules: Rules, rule: Rule, names: Set<string
     const names = flow.map((step) => step.name.trim());
     if (new Set(names).size !== names.length) issues.push(`${where}的 flow 步骤名重复了`);
     rule.flow = flow as typeof rule.flow;
+  }
+  if (rule.delivery !== undefined && rule.workspace !== "worktree") {
+    issues.push(`${where}的 delivery 只能用在 workspace 为 worktree 的规则`);
   }
   rule.group ??= rule.name;
   rule.tell ??= "needed";

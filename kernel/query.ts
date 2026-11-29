@@ -109,6 +109,7 @@ export function eventOutcome(view: View, source: string, id: number) {
                 state: r.state,
                 attempts: r.attempts,
                 task: sourceOf(view, r.id) === source ? r.task : undefined,
+                delivery: deliveryOf(r),
               })),
               cards: cards as any,
               timers,
@@ -168,7 +169,13 @@ function ticketStateOf(view: View, card: Row): CardTicketState | null {
   const latest = runs.at(-1);
   const status = ticketStatusOf({
     ticket: ticket as TicketRow,
-    runs: runs.map((run) => ({ id: run.id, state: run.state, attempts: run.attempts, task: taskOf(run) })),
+    runs: runs.map((run) => ({
+      id: run.id,
+      state: run.state,
+      attempts: run.attempts,
+      task: taskOf(run),
+      delivery: deliveryOf(run),
+    })),
     cards: ticketCards(view, ticket) as any,
     timers: ticketTimers(view, ticket),
     flow: flowOf(view, ticket.rule, latest?.rules_version),
@@ -222,7 +229,10 @@ export function cardView(card: Row, env: Environment, ref: string | null = null,
 
 export function jobOf(view: View, run: Row, env: Environment): Job {
   const rules = configuration(view, run.rules_version);
-  const { name, cwd, skill, prompt, emits, flow, access, workspace, model, effort, speed } = ruleOf(rules, run.rule)!;
+  const { name, cwd, skill, prompt, emits, flow, access, workspace, delivery, model, effort, speed } = ruleOf(
+    rules,
+    run.rule,
+  )!;
   const events = eventsOf(view, run.id);
   const eventIds = events.map((event) => event.id);
   const thread = { rule: run.rule, lane: run.lane };
@@ -246,7 +256,16 @@ export function jobOf(view: View, run: Row, env: Environment): Job {
       run.ticket == null
         ? null
         : { id: run.ticket, number: ticketNumber(run.ticket), round: ticketRound, steps: passedSteps },
-    rule: { name, cwd, skill, prompt, emits, flow, ...(workspace !== undefined ? { workspace } : {}) },
+    rule: {
+      name,
+      cwd,
+      skill,
+      prompt,
+      emits,
+      flow,
+      ...(workspace !== undefined ? { workspace } : {}),
+      ...(delivery !== undefined ? { delivery } : {}),
+    },
     agent: {
       ...rules.agents[run.agent],
       ...(access !== undefined ? { access } : {}),
@@ -309,6 +328,10 @@ export const safeFact = (fact: Fact) => ({ ...fact, changes: fact.changes.filter
 export const taskOf = (run: Row) =>
   run.task == null ? null : typeof run.task === "string" ? JSON.parse(run.task) : run.task;
 
+/** A run's delivery facts, measured by the worker; older rows have none and keep the old status. */
+export const deliveryOf = (run: Row) =>
+  run.delivery == null ? null : typeof run.delivery === "string" ? JSON.parse(run.delivery) : run.delivery;
+
 /** The steps a rule requires, as that rule stood when the run was claimed: what the report is checked against now. */
 export function flowOf(view: View, rule: string, version?: number) {
   return configuration(view, version)?.rules.find((item) => item.name === rule)?.flow;
@@ -358,6 +381,7 @@ export function ticketSummary(
       state: run.state,
       attempts: run.attempts,
       task: taskOf(run),
+      delivery: deliveryOf(run),
     })),
     cards: cards as any,
     timers,
@@ -403,6 +427,7 @@ export function ticketSummary(
       summary: run.summary ?? "",
       error: run.error ?? "",
       task: taskOf(run),
+      delivery: deliveryOf(run),
       stopping: run.cancel_at !== null,
     })),
     cards: cards.map((card) => ({

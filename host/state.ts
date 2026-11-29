@@ -3,7 +3,7 @@
 import type { SQLInputValue } from "node:sqlite";
 import { taskStatusOf, type FlowStep } from "../protocol/task-status.ts";
 import { ticketNumber } from "../protocol/ticket.ts";
-import { ticketSummary, type cardView } from "../kernel/query.ts";
+import { deliveryOf, ticketSummary, type cardView } from "../kernel/query.ts";
 import { describeCron, dayStart, nextRun, parseCron } from "../kernel/cron.ts";
 import { SEEN_EVERY } from "../kernel/due.ts";
 import { iso, type Row } from "../kernel/evolve.ts";
@@ -14,7 +14,7 @@ const VIEWS = {
   events: "id source key type subject summary detail link routed paused received_at",
   runs:
     "id rule agent grp lane ticket state attempts not_before claim last_result cancel_at resume session link created_at " +
-    "claimed_at seen_at finished_at manual summary error usage task",
+    "claimed_at seen_at finished_at manual summary error usage task delivery",
   run_events: "run_id event_id",
   cards:
     "id key kind title text options recommend about state fyi quiet choice answer by result rule lane ticket grp source " +
@@ -221,6 +221,7 @@ export function stateOf(now: number, before: number | undefined, rules: Rules, {
       agent: run.agent,
       state: run.state,
       task: run.task ? JSON.parse(run.task) : null,
+      delivery: deliveryOf(run),
       taskStatus: taskStatusOf({
         flow: flowOf(run.rule),
         runs: matterRuns(run).map((r) => ({
@@ -228,6 +229,7 @@ export function stateOf(now: number, before: number | undefined, rules: Rules, {
           state: r.state,
           attempts: r.attempts,
           task: r.task ? JSON.parse(r.task) : null,
+          delivery: deliveryOf(r),
         })),
         cards: openCards.filter((c) => c.rule === run.rule && c.lane === run.lane) as any,
         timers: timers.filter((t) => t.rule === run.rule && t.lane === run.lane),

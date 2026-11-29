@@ -2,6 +2,44 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agent-autoloop:protocol:v1",
   "$defs": {
+    "delivery": {
+      "type": "object",
+      "properties": {
+        "policy": {
+          "enum": ["branch", "pr", "merge"]
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "base": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "commits": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "state": {
+          "enum": ["clean", "uncommitted", "unmerged", "merged", "failed"]
+        },
+        "pushed": {
+          "type": "boolean"
+        },
+        "link": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "error": {
+          "type": "string",
+          "maxLength": 500
+        }
+      },
+      "required": ["policy", "branch", "base", "commits", "state"],
+      "additionalProperties": false
+    },
     "event": {
       "type": "object",
       "properties": {
@@ -291,6 +329,9 @@
         },
         "task": {
           "$ref": "#/$defs/task-report"
+        },
+        "delivery": {
+          "$ref": "#/$defs/delivery"
         }
       },
       "required": ["outcome"],
@@ -504,6 +545,9 @@
             },
             "workspace": {
               "enum": ["shared", "worktree"]
+            },
+            "delivery": {
+              "enum": ["branch", "pr", "merge"]
             },
             "skill": {
               "type": "string"

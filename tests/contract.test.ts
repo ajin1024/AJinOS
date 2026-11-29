@@ -244,3 +244,11 @@ test("asking for a rewrite says not to redo anything", () => {
   assert.match(text, /不是合法的 JSON/);
   assert.match(text, /不要重做/);
 });
+
+test("an agent cannot claim its own delivery facts in a receipt", () => {
+  const message = readMessage(
+    '好了\n```agent-autoloop\n{"delivery":{"policy":"merge","branch":"main","state":"merged"}}\n```',
+  );
+  assert.match(message.problem ?? "", /不认识的字段 delivery/);
+  assert.equal(message.receipt, undefined);
+});

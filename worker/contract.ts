@@ -31,7 +31,10 @@ export function promptFor(job: Job, contextFile: string, worktree?: PreparedWork
   const { rule, context, askFirst, session, ticket } = job;
   const worktreeLine = worktree
     ? `这一轮在独立 Git worktree 中运行：目录 ${worktree.cwd}，分支 ${worktree.branch}（主目录 ${worktree.mainDir} 不会被改动）。` +
-      "同一工单的后续轮次会复用这个 worktree；完成改动后留在当前分支即可，不要切回主目录，也不要自行推送。"
+      (rule.delivery
+        ? "同一工单的后续轮次会复用这个 worktree；完成改动后留在当前分支并提交，不要自己推送或合并：" +
+          "接单程序会按规则的交付方式处理，没有合入主线的改动会拦住工单关闭。"
+        : "同一工单的后续轮次会复用这个 worktree；完成改动后留在当前分支即可，不要切回主目录，也不要自行推送。")
     : "";
   const flow = rule.flow ?? [];
   const flowLine = flow.length
