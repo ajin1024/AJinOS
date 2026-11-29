@@ -3,15 +3,15 @@ import { createRoot } from "react-dom/client";
 import { ConfigProvider, Modal } from "@douyinfe/semi-ui";
 import {
   IconComment,
-  IconDesktop,
+  IconContrast,
   IconLayers,
   IconLoading,
-  IconMoon,
+  IconMoonStroked,
   IconPlay,
   IconPulse,
   IconRefresh,
   IconSetting,
-  IconSun,
+  IconSunStroked,
 } from "@douyinfe/semi-icons";
 import brandIcon from "../assets/icon.png";
 import semiCss from "@douyinfe/semi-ui/dist/css/semi.min.css";
@@ -29,6 +29,7 @@ import { SuperAgentFlow } from "./workbench/super-agent-flow.jsx";
 import { TaskDetailPanel } from "./tasks/task-detail-panel.jsx";
 import { WorkflowActionModal } from "./tasks/workflow-action-modal.jsx";
 import { VersionsPanel } from "./versions-panel.jsx";
+import { nextThemeMode } from "./studio-helpers.mjs";
 
 let semiStylesInstalled = false;
 function installSemiStyles() {
@@ -53,12 +54,6 @@ function applyThemeMode(mode) {
   else document.body.removeAttribute("theme-mode");
   return normalized;
 }
-
-const THEME_MODES = [
-  ["light", "白天", IconSun],
-  ["dark", "夜间", IconMoon],
-  ["system", "跟随系统", IconDesktop],
-];
 
 function StudioShell({
   route,
@@ -123,7 +118,6 @@ function StudioShell({
   const [themeMode, setThemeMode] = useState(() =>
     applyThemeMode(document.documentElement.dataset.themeMode || "system"),
   );
-  const [themePickerOpen, setThemePickerOpen] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [versionLabel, setVersionLabel] = useState("");
   const [windowsUpdate, setWindowsUpdate] = useState(null);
@@ -133,7 +127,6 @@ function StudioShell({
   const engineBusy = Boolean(engineOperation);
   const [cancelBusy, setCancelBusy] = useState(false);
 
-  const themePickerRef = useRef(null);
   const messageView = route.view === "messages";
   const flowView = route.view === "tasks" && route.tasksTab === "overview";
   const boardView = route.view === "tasks" && ["list", "inbox"].includes(route.tasksTab);
@@ -162,26 +155,6 @@ function StudioShell({
   windowsUpdateRef.current = windowsUpdate;
   const hasUnsavedRef = useRef(hasUnsavedForm);
   hasUnsavedRef.current = hasUnsavedForm;
-
-  useEffect(() => {
-    if (!themePickerOpen) return;
-    const onPointerDown = (event) => {
-      if (!themePickerRef.current?.contains(event.target)) setThemePickerOpen(false);
-    };
-    const onKeyDown = (event) => {
-      if (event.key !== "Escape") return;
-      setThemePickerOpen(false);
-      if (themePickerRef.current?.contains(document.activeElement)) {
-        themePickerRef.current.querySelector("#rail-theme")?.focus();
-      }
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [themePickerOpen]);
 
   // Sync system theme and cross-tab theme storage changes.
   useEffect(() => {
@@ -262,6 +235,9 @@ function StudioShell({
     },
     [toast],
   );
+  const cycleTheme = useCallback(() => {
+    selectTheme(nextThemeMode(themeMode));
+  }, [selectTheme, themeMode]);
 
   const handleRefresh = useCallback(async () => {
     if (hasUnsavedRef.current()) {
@@ -304,8 +280,17 @@ function StudioShell({
   const confirmingEngineStop = engineConfirm.operation === "stop";
   const engineConfirmLabel = confirmingEngineStop ? "停止引擎" : "重启引擎";
   const hasUpdate = Boolean(windowsUpdate?.tag && windowsUpdate.state !== "error");
-  const activeTheme = THEME_MODES.find(([mode]) => mode === themeMode) || THEME_MODES[2];
-  const ThemeModeIcon = activeTheme[2];
+  const themeLabels = { light: "白天", dark: "黑夜", system: "自动" };
+  const currentThemeLabel = themeLabels[themeMode] || "自动";
+  const nextThemeLabel = themeLabels[nextThemeMode(themeMode)] || "白天";
+  const themeIcon =
+    themeMode === "light" ? (
+      <IconSunStroked aria-hidden="true" />
+    ) : themeMode === "dark" ? (
+      <IconMoonStroked aria-hidden="true" />
+    ) : (
+      <IconContrast aria-hidden="true" />
+    );
 
   const navItems = [
     { id: "tasks", label: "工作台", icon: <IconLayers aria-hidden="true" /> },
@@ -418,42 +403,17 @@ function StudioShell({
                   <IconPulse aria-hidden="true" />
                 )}
               </button>
-              <div className="rail-theme-wrap" ref={themePickerRef}>
-                <button
-                  type="button"
-                  id="rail-theme"
-                  className="rail-control"
-                  aria-label="切换外观主题"
-                  title={`切换外观主题（当前：${activeTheme[1]}）`}
-                  aria-expanded={themePickerOpen}
-                  aria-controls="rail-theme-picker"
-                  onClick={() => setThemePickerOpen((open) => !open)}
-                >
-                  <ThemeModeIcon aria-hidden="true" />
-                </button>
-                {themePickerOpen && (
-                  <div id="rail-theme-picker" className="studio-theme-pills" role="radiogroup" aria-label="外观模式">
-                    {THEME_MODES.map(([mode, label, Icon]) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        role="radio"
-                        aria-checked={themeMode === mode}
-                        data-theme-choice={mode}
-                        className={`studio-theme-pill ${themeMode === mode ? "active" : ""}`}
-                        onClick={() => {
-                          selectTheme(mode);
-                          setThemePickerOpen(false);
-                          themePickerRef.current.querySelector("#rail-theme")?.focus();
-                        }}
-                      >
-                        <Icon aria-hidden="true" />
-                        <span>{label}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <button
+                type="button"
+                id="rail-theme"
+                className="rail-control"
+                data-theme-mode={themeMode}
+                aria-label={`切换外观主题：当前${currentThemeLabel}，点击切换为${nextThemeLabel}`}
+                title={`外观：${currentThemeLabel}（点击切换为${nextThemeLabel}）`}
+                onClick={cycleTheme}
+              >
+                {themeIcon}
+              </button>
               <button
                 type="button"
                 id="refresh-app"
