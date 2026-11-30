@@ -323,9 +323,16 @@ async function route(call: Call): Promise<Response> {
     const channel = call.url.searchParams.get("channel");
     const ref = call.url.searchParams.get("ref");
     if (!channel || !ref || [...ref].length > DELIVERY_REF) throw new InputError("请提供通道和有效的送达消息编号");
-    const matches = call.view.select("deliveries", { channel, ref }, 2);
+    const matches = [
+      ...new Set(
+        [
+          ...call.view.select("deliveries", { channel, ref }, 2),
+          ...call.view.select("deliveries", { channel, replacement_ref: ref }, 2),
+        ].map((delivery) => delivery.card_id),
+      ),
+    ];
     if (matches.length > 1) throw new Conflict("这条消息对应多张卡片");
-    const card = matches.length ? call.view.get("cards", matches[0].card_id) : null;
+    const card = matches.length ? call.view.get("cards", matches[0]) : null;
     return json({
       card: card
         ? {

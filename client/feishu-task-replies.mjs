@@ -110,7 +110,7 @@ export function feishuTaskReplies({ gateway, call }) {
         }
         const settled =
           ticket.runs.every((run) => ["done", "nothing", "cancelled"].includes(run.state)) &&
-          !ticket.cards.some((c) => c.kind === "ask") &&
+          !ticket.cards.length &&
           !ticket.timers.length;
         if (settled) for (const watch of origins) remove.run(watch.event);
       } catch (error) {

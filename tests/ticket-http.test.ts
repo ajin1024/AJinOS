@@ -1,6 +1,7 @@
 // Prevent ticket numbers and closure leaking to workers, an owner closing work that is not ready, a misspelt close
 // field being ignored, and a ticket being unfindable or reopened twice. Also: a channel closing from a message it did not
 // send, an old result card closing a newer round, and a card link changing state by being looked at instead of pressed.
+// A replacement result message must still identify its card without taking over the original callback.
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { before, test } from "node:test";
@@ -162,6 +163,28 @@ test("only the owner can trace a platform message to the card delivered by that 
     lane: "#lookup",
   });
   assert.equal((await call(lookup.replace("channel=chat", "channel=plain"))).json.card, null);
+});
+
+test("a replacement message for a closed ticket resolves to the original result card", async () => {
+  reset();
+  const now = Date.now();
+  execute("ingest", ["app", { id: "replacement", type: "normal.new", subject: "#replacement" }], now);
+  const job = execute("claimNext", ["w1", "replacement-claim"], now);
+  execute(
+    "finish",
+    [job.run, job.token, { outcome: "done", task: complete, notice: [{ title: "结果", text: "完成", fyi: true }] }],
+    now,
+  );
+  const card = await nextCard(chat);
+  const report = `/v1/cards/${card.id}/delivered`;
+  await call(report, chat, { version: card.version, ref: "message-original" });
+  await closeFrom(card.id, chat, { by: "me", ref: "message-original" });
+  const updated = await nextCard(chat);
+  await call(report, chat, { version: updated.version, ref: "message-replacement" });
+  const original = await call("/v1/cards/delivery?channel=chat&ref=message-original");
+  const replacement = await call("/v1/cards/delivery?channel=chat&ref=message-replacement");
+  assert.deepEqual(replacement.json.card, original.json.card);
+  assert.equal((await closeFrom(card.id, chat, { by: "me", ref: "message-replacement" })).status, 401);
 });
 
 test("the owner closes from the card too; a loose card and a missing one are refused", async () => {

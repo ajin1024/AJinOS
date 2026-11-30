@@ -1,6 +1,8 @@
 // Prevent unbound dispatch, quoted result cards opening a new ticket, and missing or misdirected replies in Feishu.
 // A configuration change requires the owner's quoted decision on the exact delivered diff.
+// Handling an outstanding notice must not lose a later acceptance reminder for the same private message.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -212,6 +214,41 @@ test("a result ready for acceptance asks the owner to review it in the initiatin
   assert.match(result.reply, /待我处理/);
   const { data } = await f.request("/state");
   assert.equal(data.state.tickets[0].status, "ready_for_acceptance");
+});
+
+test("handling a pending notice sends the acceptance reminder to the original private message", { timeout: 40000 }, async (t) => {
+  const f = await conversation(t, { resultCards: true });
+  const { url } = JSON.parse(await readFile(path.join(f.home, "config.json"), "utf8"));
+  const cli = path.resolve(import.meta.dirname, "../../bin/agent-autoloop.ts");
+  const key = execFileSync(process.execPath, [cli, "key", "new", "worker", "studio-dispatch-only"], {
+    env: { ...process.env, AGENT_AUTOLOOP_HOME: f.home },
+    encoding: "utf8",
+  }).trim();
+  await f.emit("om_notice");
+  await f.waitReply("om_notice", "任务已进入");
+  const claim = await fetch(url + "/v1/work?claim=acceptance-notice&wait=0", { headers: { authorization: "Bearer " + key } });
+  assert.ok(claim.ok);
+  const { job } = await claim.json();
+  assert.ok(job);
+  const finished = await fetch(url + `/v1/runs/${job.run}/result`, {
+    method: "POST",
+    headers: { authorization: "Bearer " + job.token, "content-type": "application/json" },
+    body: JSON.stringify({
+      outcome: "done", summary: "已核对订单", task: {
+        state: "completed", goal: "核对订单",
+        checks: [{ criterion: "已核对", verdict: "passed", evidence: "订单已核对" }], remaining: [],
+      },
+      notice: [{ title: "需要处理的通知", text: "请看通知后再验收" }],
+    }),
+  });
+  assert.ok(finished.ok, await finished.text());
+  await f.waitReply("om_notice", "本轮结果");
+  const { data } = await f.until(() => f.request("/state"), ({ data }) =>
+    data.state.tickets.some((ticket) => ticket.id === job.ticket.id && ticket.status === "needs_followup"));
+  const notice = data.state.cards.find((card) => card.title === "需要处理的通知");
+  assert.ok(notice);
+  assert.equal((await f.request(`/cards/${notice.id}/answer`, { choice: 0 })).status, 200);
+  await f.waitReply("om_notice", "待你验收");
 });
 
 test("a failed attempt returns its error to the initiating message before a retry", { timeout: 40000 }, async (t) => {

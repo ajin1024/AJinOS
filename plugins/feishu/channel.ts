@@ -196,7 +196,8 @@ export default async function feishu({ hub, options, log, signal }: ChannelConte
             // A settled one has no buttons: a second card is worse than one, a card frozen at the version before the answer
             // is worse than both. The key has the version so that a retry of this one makes no third.
             log(`card ${card.id}: couldn't update ${ref} (${error}); sending it again`);
-            await sendMessage(`agent-autoloop-card-${card.id}-v${card.version}`, content);
+            const replacement = await sendMessage(`agent-autoloop-card-${card.id}-v${card.version}`, content);
+            if (card.ticketState?.state === "closed") ref = replacement;
           }
           // The key is the card alone, not its version: a report that got lost must not make a second message.
         } else ref = await sendMessage(`agent-autoloop-card-${card.id}`, content);
