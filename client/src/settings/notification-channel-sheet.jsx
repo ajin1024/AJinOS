@@ -1,9 +1,9 @@
 import React, { useState } from "react";
 import { Banner, Button, SideSheet } from "@douyinfe/semi-ui";
-import { IconChevronRight, IconFeishuLogo, IconLink, IconTickCircle } from "@douyinfe/semi-icons";
+import { IconChevronRight, IconFeishuLogo, IconTickCircle } from "@douyinfe/semi-icons";
 import { channelAddress, notificationPlatforms, otherPlatformSetupOpen } from "../channel-platforms.mjs";
 
-export function NotificationChannelSheet({ api, snapshot, onClose, onSaved, onCustomSource, onAddFeishu, feishuActive = false }) {
+export function NotificationChannelSheet({ api, snapshot, onClose, onSaved, onAddFeishu, feishuActive = false }) {
   const [platform, setPlatform] = useState("");
   const [step, setStep] = useState(1);
   const [name, setName] = useState("");
@@ -70,7 +70,7 @@ export function NotificationChannelSheet({ api, snapshot, onClose, onSaved, onCu
                   <IconFeishuLogo aria-hidden="true" />
                   <span>
                     <strong>飞书</strong>
-                    <small>{feishuActive ? "已接入，管理私聊通知和群聊采集" : "私聊通知与群聊采集"}</small>
+                    <small>{feishuActive ? "已添加 · 查看各项状态" : "卡片通知与群聊采集"}</small>
                   </span>
                   <IconChevronRight size="small" aria-hidden="true" />
                 </button>
@@ -84,11 +84,6 @@ export function NotificationChannelSheet({ api, snapshot, onClose, onSaved, onCu
                   </button>
                 ))}
               </div>
-              {otherPlatformSetupOpen && <button className="channels-setup-custom" type="button" onClick={onCustomSource}>
-                <IconLink aria-hidden="true" />
-                <span><strong>自定义 HTTP 来源</strong><small>从外部系统接收事件</small></span>
-                <IconChevronRight size="small" aria-hidden="true" />
-              </button>}
             </>
           )}
           {step === 2 && (

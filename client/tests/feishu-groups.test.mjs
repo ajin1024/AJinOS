@@ -1,4 +1,4 @@
-// Prevent first-use setup from enabling untested groups or submitting preview messages, and preserve existing mention scopes.
+// Prevent first-use setup from enabling untested groups or submitting previews, and keep saved but inactive groups off the workbench.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -137,6 +137,11 @@ console.log(JSON.stringify({ ok: true, identity: "user", data }));`;
     assert.equal(saved.groups[0].name, "新增群");
     assert.deepEqual(saved.groups[0].targets, [owner]);
     assert.equal((await (await request("/feishu-groups")).json()).revision, saved.revision);
+    const { feishu } = await (await request("/state")).json();
+    assert.deepEqual(feishu, {
+      privateReceiverConfigured: false, privateReceiverState: "disabled", privateReceiverError: null,
+      notificationConfigured: false, groupCount: 1,
+    });
     const disk = JSON.parse(await readFile(filename, "utf8"));
     assert.equal(disk.includePrivate, false);
     assert.ok(disk.groups[0].enabledSince);

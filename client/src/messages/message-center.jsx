@@ -56,7 +56,7 @@ export function MainChat({ entries, openInbox, openRuns, receiptProps, chief, on
       <div className="empty main-empty">
         <Avatar variant="large" live={connected} />
         <h2>还没有记录</h2>
-        <p className="secondary">任务从飞书、GitHub Issue 或定时规则进来，进展和结果会记在这里。</p>
+        <p className="secondary">任务从飞书、GitHub Issue 或定时任务进来，进展和结果会记在这里。</p>
         <button type="button" className="link" onClick={() => openInbox()}>
           查看待我处理 ›
         </button>
@@ -105,6 +105,7 @@ export function MessageCenter({
   conversations,
   receipts,
   inbox,
+  proposalCard,
   route,
   toast,
   drafts,
@@ -272,7 +273,7 @@ export function MessageCenter({
           )}
         </header>
         {inInbox ? (
-          <InboxView inbox={inbox} receiptProps={receiptProps} replyProps={replyProps} intakeProps={intakeProps} />
+          <InboxView inbox={inbox} proposalCard={proposalCard} receiptProps={receiptProps} replyProps={replyProps} intakeProps={intakeProps} />
         ) : (
           <>
             <div

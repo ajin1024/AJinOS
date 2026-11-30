@@ -28,7 +28,7 @@ function startBridge(mode, home) {
         ]
       : [
           "propose_configuration",
-          "提交配置建议，等待本人在桌面端审核应用",
+          "提交配置建议。已启用的飞书私聊会收到差异，本人引用回复「应用」或「放弃」；桌面端也可在「待我处理」审核",
           "POST",
           "/api/mcp/proposal",
           { revision: string, value: object, summary: string },

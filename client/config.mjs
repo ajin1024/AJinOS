@@ -46,7 +46,7 @@ export function createDefaults(home, { includeAutoloop = true } = {}) {
       cwd: project.cwd,
       access: "read",
       prompt:
-        "协助本人配置已安装的 AJinOS。用 autoloop_studio MCP 读取配置和当前版本，先校验，再把拟议变更提交为配置建议。告诉本人在「系统配置 → 高级 JSON 与版本」查看差异并应用。实际应用前如实说明配置尚未生效。需要凭据或启动引擎时，指引本人在对应的页面操作。",
+        "协助本人配置已安装的 AJinOS。用 autoloop_studio MCP 读取配置和当前版本，先校验，再把拟议变更提交为配置建议。已启用飞书私聊时，告诉本人引用配置差异消息回复「应用」或「放弃」；也可在「待我处理」审核。实际应用前如实说明配置尚未生效。需要凭据或启动引擎时，指引本人在对应的页面操作。",
       parallel: 1,
       resume: true,
       tell: "needed",

@@ -1017,13 +1017,32 @@ const HANDLERS: Record<string, (draft: Draft, ...args: any[]) => unknown> = {
   closeTicketFromCard,
   nextCard,
   delivered(draft, channel, id, version, ref) {
-    if (!draft.view.get("cards", id)) throw new NotFound("没有这张卡片");
+    const card = draft.view.get("cards", id);
+    if (!card) throw new NotFound("没有这张卡片");
     if (ref !== null && (typeof ref !== "string" || [...ref].length > DELIVERY_REF)) {
       throw new InputError(`消息编号最多 ${DELIVERY_REF} 字`);
     }
     const delivery = draft.view.get("deliveries", `${id}:${channel}`) ?? NOT_DELIVERED;
     const sent = { version: Math.max(delivery.version, version), ref: delivery.ref ?? ref };
-    put(draft, "deliveries", `${id}:${channel}`, { card_id: id, channel, ...sent, ...NOT_TRYING, error: null });
+    // A result card can be resent without moving the original button callback to the new message.
+    const replacement =
+      card.kind === "notice" &&
+      card.fyi &&
+      delivery.ref &&
+      ref &&
+      ref !== delivery.ref &&
+      version > delivery.version &&
+      version <= card.version
+        ? { replacement_ref: ref }
+        : {};
+    put(draft, "deliveries", `${id}:${channel}`, {
+      card_id: id,
+      channel,
+      ...sent,
+      ...replacement,
+      ...NOT_TRYING,
+      error: null,
+    });
   },
   failed(draft, channel, id, version, error) {
     const card = draft.view.get("cards", id);

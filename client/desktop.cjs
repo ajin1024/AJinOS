@@ -256,6 +256,10 @@ else {
       minHeight: 650,
       backgroundColor: "#f8fbf9",
       title: "AJinOS",
+      ...(process.platform === "win32" && {
+        titleBarStyle: "hidden",
+        titleBarOverlay: { color: "#00000000", symbolColor: "#798399", height: 48 },
+      }),
       icon: image,
       autoHideMenuBar: true,
       webPreferences: {

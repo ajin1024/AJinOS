@@ -132,6 +132,41 @@ test("lists only the three standard entries and never turns the internal local s
   assert.equal(model.sources.find((source) => source.id === "feishu").enabled, false);
 });
 
+test("an online Feishu card channel does not enable the message entry", () => {
+  const model = buildFlowModel({
+    config: { ...config, rules: { ...config.rules, channels: { feishu: {} } } },
+    snapshot: { connected: true, feishu: { privateReceiverConfigured: false, notificationConfigured: true, groupCount: 0 } },
+    state: { channels: [{ id: "feishu", online: true }] },
+  });
+  const feishu = model.sources.find(({ id }) => id === "feishu");
+  assert.equal(feishu.enabled, false);
+  assert.deepEqual(model.feishuRoutes, []);
+  assert.equal(model.feishu.privateMessages.label, "未接入");
+  assert.equal(model.feishu.notifications.label, "通道在线");
+});
+
+test("configured Feishu groups enable collection without marking private messages as connected", () => {
+  const model = buildFlowModel({
+    config,
+    snapshot: { connected: true, feishu: { privateReceiverConfigured: true, notificationConfigured: false, groupCount: 2 } },
+  });
+  assert.equal(model.sources.find(({ id }) => id === "feishu").enabled, true);
+  assert.deepEqual(model.feishuRoutes, ["hub"]);
+  assert.equal(model.feishu.privateMessages.label, "待验证");
+  assert.equal(model.feishu.groups.label, "已配置 2 个群");
+});
+
+test("a ready Feishu private listener draws the Studio route without configuring card notifications", () => {
+  const model = buildFlowModel({
+    config,
+    snapshot: { connected: true, feishu: { privateReceiverConfigured: true, privateReceiverState: "listening", groupCount: 0 } },
+  });
+  assert.equal(model.sources.find(({ id }) => id === "feishu").enabled, true);
+  assert.deepEqual(model.feishuRoutes, ["router"]);
+  assert.equal(model.feishu.privateMessages.label, "监听中");
+  assert.equal(model.feishu.notifications.label, "未配置");
+});
+
 test("merges feishu-chat and routed local feishu topics into one entry with the right route", () => {
   const feishuConfig = {
     ...config,
@@ -153,6 +188,7 @@ test("merges feishu-chat and routed local feishu topics into one entry with the 
     ["feishu", "github", "timer"],
   );
   assert.equal(model.sources.find((source) => source.id === "feishu").enabled, true);
+  assert.deepEqual(model.feishuRoutes, ["hub", "router"]);
 
   const directTrace = traceFlow(model, { task: { key: "d", project: "shop", runs: [direct] } });
   assert.deepEqual(

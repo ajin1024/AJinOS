@@ -1,4 +1,4 @@
-# Keep Feishu reauthorization in the channel card and enable groups only after a successful preview.
+# Keep notification setup from implying private-message reception, and enable groups only after a successful preview.
 import argparse
 import json
 import os
@@ -93,7 +93,7 @@ with tempfile.TemporaryDirectory(prefix="studio-feishu-table-") as home:
             page.set_viewport_size({"width": 1672, "height": 941})
             page.route("**/api/feishu-groups**", feishu)
             page.route("**/api/notification-channels", lambda route: route.fulfill(status=404, json={"error": "没有这个接口"}))
-            status = {"installed": True, "ready": True, "userReady": True, "openId": owner["id"], "userName": "林晓"}
+            status = {"installed": True, "ready": True, "userReady": True, "openId": owner["id"], "userName": "林晓", "appId": "cli_test"}
             apply_attempts = []
 
             def enable_notification(route):
@@ -109,7 +109,18 @@ with tempfile.TemporaryDirectory(prefix="studio-feishu-table-") as home:
             page.route("**/api/feishu/auth/apply", enable_notification)
             page.route("**/api/feishu/auth/qr", lambda route: route.fulfill(json={"deviceCode": "test-device", "userCode": "TEST"}))
             page.route("**/api/feishu/auth/complete", lambda route: route.fulfill(json={"ok": route.request.post_data_json == {"deviceCode": "test-device"}}))
+            private_requests = []
+
+            def enable_private(route):
+                private_requests.append(route.request.post_data_json)
+                route.fulfill(json={"privateReceiverConfigured": True, "privateReceiverState": "starting"})
+
+            page.route("**/api/feishu/private", enable_private)
             page.goto(page.url.split("#", 1)[0] if args.cdp else url)
+            overview = page.locator('.source-card[data-node="feishu"]')
+            expect(overview).to_contain_text("私聊接收未接入")
+            expect(overview).to_contain_text("卡片通知未配置")
+            expect(overview).to_contain_text("群聊采集未启用")
             page.goto(page.url.split("#", 1)[0] + "#settings/feishu")
 
             def add_feishu():
@@ -142,6 +153,15 @@ with tempfile.TemporaryDirectory(prefix="studio-feishu-table-") as home:
             expect(page.get_by_text("连接详情", exact=True)).to_have_count(0)
             expect(page.get_by_text("没有这个接口", exact=True)).to_have_count(0)
             feishu_card = page.get_by_role("region", name="飞书", exact=True)
+            private_messages = feishu_card.get_by_role("region", name="私聊接收")
+            expect(private_messages.get_by_text("未接入", exact=True)).to_be_visible()
+            private_messages.get_by_role("button", name="配置私聊").click()
+            private_dialog = page.get_by_role("dialog", name="飞书私聊接收")
+            expect(private_dialog.get_by_text("im.message.receive_v1", exact=True)).to_be_visible()
+            assert private_requests == []
+            private_dialog.get_by_role("button", name="取消").click()
+            expect(feishu_card.get_by_role("region", name="卡片通知")).to_be_visible()
+            expect(feishu_card.get_by_role("region", name="群聊采集", exact=True)).to_be_visible()
             reauthorize = feishu_card.get_by_role("button", name="重新扫码授权")
             reauthorize.click()
             scan = page.get_by_role("dialog", name="飞书扫码授权")
@@ -149,10 +169,16 @@ with tempfile.TemporaryDirectory(prefix="studio-feishu-table-") as home:
             scan.get_by_role("button", name="我已扫码确认").click()
             expect(scan).not_to_be_visible()
             expect(feishu_card.get_by_text("已授权", exact=True)).to_be_visible()
-            feishu_card.get_by_role("button", name="开启私聊通知").click()
-            expect(page.get_by_text("请退出并重新打开 AJinOS，再开启私聊通知。", exact=True)).to_be_visible()
-            feishu_card.get_by_role("button", name="开启私聊通知").click()
+            private_messages.get_by_role("button", name="配置私聊").click()
+            expect(private_dialog.get_by_role("button", name="绑定并启用")).to_be_enabled()
+            private_dialog.get_by_role("button", name="绑定并启用").click()
+            expect(private_dialog).not_to_be_visible()
+            assert private_requests == [{"enabled": True}]
+            feishu_card.get_by_role("button", name="开启卡片通知").click()
+            expect(page.get_by_text("请退出并重新打开 AJinOS，再开启卡片通知。", exact=True)).to_be_visible()
+            feishu_card.get_by_role("button", name="开启卡片通知").click()
             feishu_card.get_by_role("button", name="重启引擎以生效").click()
+            expect(private_messages.get_by_text("未接入", exact=True)).to_be_visible()
             restart = page.get_by_role("dialog", name="重启引擎")
             expect(restart).to_be_visible()
             restart.get_by_role("button", name="取消").click()
@@ -174,7 +200,7 @@ with tempfile.TemporaryDirectory(prefix="studio-feishu-table-") as home:
                 page.screenshot(path=args.screenshots / "AJinOS-Channel-Coming-Soon.png", animations="disabled")
             page.keyboard.press("Escape")
             expect(picker).not_to_be_visible()
-            page.locator("[data-settings-section='connections']").click()
+            page.get_by_role("button", name="高级配置", exact=True).click()
             page.get_by_role("button", name="添加来源").click()
             source = page.get_by_role("dialog").filter(has=page.get_by_role("heading", name="添加来源"))
             source_id = f"partner-{uuid4().hex[:8]}"
@@ -240,8 +266,9 @@ with tempfile.TemporaryDirectory(prefix="studio-feishu-table-") as home:
             expect(drawer).to_have_count(0)
             expect(table.get_by_role("row").filter(has_text="设计评审群")).to_contain_text("本人、联调助手")
             assert writes[-1]["groups"][-1] == {"id": "oc_new", "mode": "mentions", "targetIds": ["ou_owner", "ou_robot"]}
-            page.get_by_text("扫描设置", exact=True).click()
             schedule = page.get_by_role("combobox", name="扫描周期")
+            expect(schedule).to_be_visible()
+            expect(page.get_by_role("button", name="保存周期")).to_be_visible()
             schedule.click()
             page.get_by_role("option", name="每 10 分钟").click()
             page.get_by_role("button", name="保存周期").click()
@@ -250,7 +277,7 @@ with tempfile.TemporaryDirectory(prefix="studio-feishu-table-") as home:
             assert len(writes[-1]["groups"]) == 3
             page.reload()
             expect(table.get_by_text("设计评审群", exact=True)).to_be_visible()
-            page.get_by_text("扫描设置", exact=True).click()
+            expect(schedule).to_be_visible()
             expect(schedule).to_contain_text("每 10 分钟")
             page.set_viewport_size({"width": 850, "height": 650})
             for _ in range(3):

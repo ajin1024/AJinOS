@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1366" viewBox="0 0 1200 1366" role="img" aria-labelledby="title desc">
   <title id="title">AJinOS 架构分层（总管统筹 + 长期记忆 + 项目识别网关 + Hub 内核）</title>
-  <desc id="desc">在零依赖 Hub 调度内核之外，Studio 客户端层由总管统筹层、长期记忆档案、项目识别网关与可信执行规则构成；所有执行仍严格通过既有 HTTP 协议交给 Hub、Worker 与 Agent，验收关闭同步 Hub 原生工单。</desc>
+  <desc id="desc">在零依赖 Hub 调度内核之外，Studio 客户端层由总管统筹层、长期记忆、项目识别网关与可信执行规则构成；所有执行仍严格通过既有 HTTP 协议交给 Hub、Worker 与 Agent，验收关闭同步 Hub 原生工单。</desc>
   <defs>
     <style>
       text{font-family:"Microsoft YaHei","PingFang SC",sans-serif;fill:#203343;font-size:16px}
@@ -40,7 +40,7 @@
   <text x="68" y="264" class="small">上游结论摘要以只读交接块传给下游 · 飞书、Issue、定时规则统一入口</text>
 
   <rect x="612" y="156" width="540" height="122" rx="12" class="chief"/>
-  <text x="632" y="186" class="h">◎ 长期记忆档案（MemoryStore）</text>
+  <text x="632" y="186" class="h">◎ 长期记忆（MemoryStore）</text>
   <text x="632" y="214">全局偏好 · 项目历史决策 · 踩坑经验（可审计可归档）</text>
   <text x="632" y="240">任务结束后 AI 提炼草案（draft）→ 本人确认生效（active）</text>
   <text x="632" y="264" class="small">仅新话题首条消息按预算只读注入，绝不挤占原话、不改规则权限</text>
@@ -63,8 +63,8 @@
 
   <!-- Row 3: Session entry -->
   <rect x="48" y="440" width="1104" height="72" rx="12" class="existing"/>
-  <text x="68" y="469" class="h">② 消息入口：飞书私聊 / 群 · GitHub Issue · 定时规则</text>
-  <text x="68" y="495" class="small">先检查本人拦截词（blockedTerms）；任务消息核验已有归属或进入首次会话识别。</text>
+  <text x="68" y="469" class="h">② 消息入口：飞书文字私聊 / 群 · GitHub Issue · 定时规则</text>
+  <text x="68" y="495" class="small">先检查本人拦截词（blockedTerms）；任务消息核验已有归属或进入首次识别。飞书私聊的结果、失败和提问回到原会话。</text>
   <path d="M318 278V438" class="chief-edge"/>
   <path d="M880 278V438" class="chief-edge"/>
 
@@ -82,7 +82,7 @@
 
   <rect x="580" y="560" width="572" height="132" rx="12" class="plan"/>
   <text x="600" y="590" class="h">③ 需求确认与智能分诊</text>
-  <text x="600" y="618">归属明确后选择登记项目及任务等级</text>
+  <text x="600" y="618">按项目画像与本人确认的识别经验判断归属</text>
   <text x="600" y="646">首次派发自动附带全局 + 项目生效记忆（只读资料块）</text>
   <text x="600" y="672" class="small">不明确返回候选卡片结束本轮，零进程等待</text>
 
@@ -117,5 +117,5 @@
   <text x="48" y="1205" class="small">安全红线：外部事件与记忆文本只作只读资料；删除/停服/花钱/对外发消息经 askFirst 审批卡片签字放行。</text>
   <text x="48" y="1235" class="small">验收闭环：AI 报告 done + 结构化验收依据仅进入待验收，必须本人签收才关闭 Hub 原生工单，支持退回返工与重开。</text>
   <text x="48" y="1272" class="label">全生命周期：需求确认 → 项目归属 / 总管拆单 → 执行处理 → 结果验收 → 关闭工单 &amp; 提炼长期记忆</text>
-  <text x="48" y="1312" class="small">默认项目 AJinOS → 本机配置 MCP 提交建议 → 本人在客户端查看差异并应用 → 工作空间校验与保存</text>
+  <text x="48" y="1312" class="small">默认项目 AJinOS → 本机 MCP 提交差异 → 本人在飞书私聊或桌面待办确认 → 校验并保存配置</text>
 </svg>

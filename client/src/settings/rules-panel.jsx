@@ -8,21 +8,20 @@ import { statusOf } from "../workbench-state.mjs";
 
 const required = (message) => [{ required: true, whitespace: true, message }];
 
-function RuleEditorSheet({ ruleName, isNew, config, onSaveConfig, onClose }) {
+function RuleEditorSheet({ ruleName, isNew, scheduled, config, onSaveConfig, onClose }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const existing = isNew ? null : config.rules.rules.find((r) => r.name === ruleName);
   const boundProject = existing && config.projects.find((p) => p.rule === existing.name);
   const flowProject = existing && config.projects.find((p) => p.flows?.some((f) => f.rule === existing.name));
   const attachedProject = existing && config.projects.find((p) => p.eventRules?.includes(existing.name));
-  const canAttach = !existing || Boolean(attachedProject) || !config.projects.some((p) => projectRuleNames(config, p).includes(existing.name));
+  const canAttach = !scheduled && (!existing || Boolean(attachedProject) || !config.projects.some((p) => projectRuleNames(config, p).includes(existing.name)));
   const projectRule = Boolean(boundProject && boundProject.role !== "integration");
   const resumesTopic = projectRule || Boolean(flowProject && flowProject.role !== "integration");
-  const [trigger, setTrigger] = useState(existing?.when?.cron ? "cron" : "event");
+  const kind = scheduled ? "定时任务" : "规则";
   const [projectId, setProjectId] = useState("");
 
   useEffect(() => {
-    setTrigger(existing?.when?.cron ? "cron" : "event");
     setProjectId(attachedProject?.id || "");
     setError("");
   }, [ruleName, isNew, attachedProject?.id]);
@@ -37,7 +36,6 @@ function RuleEditorSheet({ ruleName, isNew, config, onSaveConfig, onClose }) {
     name: existing?.name || "",
     to: existing?.to || agents[0]?.value || "",
     access: existing?.access || "",
-    trigger: existing?.when?.cron ? "cron" : "event",
     source: existing?.when?.source || "local",
     types: existing?.when?.types?.join(", ") || "task.created",
     cron: existing?.when?.cron || "0 9 * * *",
@@ -58,7 +56,7 @@ function RuleEditorSheet({ ruleName, isNew, config, onSaveConfig, onClose }) {
     setError("");
     try {
       const next = structuredClone(config);
-      const destination = canAttach && trigger === "event" && next.projects.find((p) => p.id === projectId);
+      const destination = canAttach && next.projects.find((p) => p.id === projectId);
       const nextRule = {
         name: v.name.trim(),
         to: projectRule ? existing.to : v.to,
@@ -66,7 +64,7 @@ function RuleEditorSheet({ ruleName, isNew, config, onSaveConfig, onClose }) {
         when:
           boundProject || flowProject
             ? existing.when
-            : trigger === "cron"
+            : scheduled
               ? { cron: v.cron.trim() }
               : { source: v.source, types: parseList(v.types) },
         tell: v.tell,
@@ -104,7 +102,7 @@ function RuleEditorSheet({ ruleName, isNew, config, onSaveConfig, onClose }) {
 
   return (
     <SideSheet
-      title={existing ? `编辑规则 · ${existing.name}` : "添加规则"}
+      title={existing ? `编辑${kind} · ${existing.name}` : `添加${kind}`}
       visible={isNew || !!ruleName}
       onCancel={() => !busy && onClose()}
       width={540}
@@ -114,27 +112,17 @@ function RuleEditorSheet({ ruleName, isNew, config, onSaveConfig, onClose }) {
       {(isNew || existing) && (
         <Form key={existing?.name || "new"} initValues={initValues} onSubmit={submit} className="sc-sheet-form">
           <div className="sc-sheet-body">
-            <p className="sc-muted">保存会校验整个规则集；排队任务领取时使用新配置，已领取任务保留原配置。</p>
+            <p className="sc-muted">保存后，排队中的任务会在领取时使用新配置。</p>
             {error && <Banner type="danger" description={error} closeIcon={null} />}
-            <Form.Input field="name" name="name" label="规则名称" rules={required("请输入规则名称")} />
+            <Form.Input field="name" name="name" label={`${kind}名称`} rules={required(`请输入${kind}名称`)} />
             {!projectRule && (
               <Form.Select field="to" label="执行者" optionList={agents} style={{ width: "100%" }} rules={required("请选择执行者")} />
             )}
-            <Form.Select
-              field="trigger"
-              label="触发方式"
-              disabled={Boolean(boundProject || flowProject)}
-              optionList={[
-                { value: "event", label: "事件触发" },
-                { value: "cron", label: "Cron 定时" },
-              ]}
-              style={{ width: "100%" }}
-              onChange={(val) => setTrigger(val)}
-            />
-            {trigger === "cron" ? (
+            {scheduled ? (
               <Form.Input
                 field="cron"
                 name="cron"
+                disabled={Boolean(boundProject || flowProject)}
                 label="Cron 表达式"
                 extraText="按工作空间时区执行，例如 0 9 * * *"
                 rules={required("请输入 Cron 表达式")}
@@ -156,7 +144,7 @@ function RuleEditorSheet({ ruleName, isNew, config, onSaveConfig, onClose }) {
                 />
               </>
             )}
-            {canAttach && trigger === "event" && (
+            {canAttach && (
               <div className="semi-form-field">
                 <label htmlFor="rule-project" className="semi-form-field-label">归属项目</label>
                 <select
@@ -172,7 +160,7 @@ function RuleEditorSheet({ ruleName, isNew, config, onSaveConfig, onClose }) {
                 </select>
               </div>
             )}
-            {!(canAttach && trigger === "event" && projectId) && (
+            {!(canAttach && projectId) && (
               <Form.Input
                 field="cwd"
                 name="cwd"
@@ -181,7 +169,7 @@ function RuleEditorSheet({ ruleName, isNew, config, onSaveConfig, onClose }) {
                 extraText={
                   flowProject
                     ? "使用项目目录，请在项目管理中修改。"
-                    : "修改已有项目目录时，也需更换规则名称以隔离旧会话。"
+                    : scheduled ? undefined : "修改已有项目目录时，也需更换规则名称以隔离旧会话。"
                 }
                 rules={required("请输入工作目录")}
               />
@@ -189,7 +177,7 @@ function RuleEditorSheet({ ruleName, isNew, config, onSaveConfig, onClose }) {
             <div className="sc-grid-2">
               <Form.Select
                 field="access"
-                label="规则权限覆盖（可选）"
+                label="执行权限（可选）"
                 optionList={[
                   { value: "", label: "沿用执行器默认权限" },
                   { value: "read", label: "只读（read）" },
@@ -221,7 +209,7 @@ function RuleEditorSheet({ ruleName, isNew, config, onSaveConfig, onClose }) {
                 style={{ width: "100%" }}
               />
             </div>
-            {!resumesTopic && <Form.Switch field="resume" label="普通新事件续接同事项会话" />}
+            {!resumesTopic && <Form.Switch field="resume" label={scheduled ? "续接同事项会话" : "普通新事件续接同事项会话"} />}
             <Form.TextArea field="prompt" name="prompt" label="任务指令" rows={3} />
             <div className="sc-grid-2">
               <Form.Select
@@ -239,7 +227,7 @@ function RuleEditorSheet({ ruleName, isNew, config, onSaveConfig, onClose }) {
               取消
             </Button>
             <Button theme="solid" htmlType="submit" loading={busy}>
-              保存规则
+              保存{kind}
             </Button>
           </div>
         </Form>
@@ -248,7 +236,8 @@ function RuleEditorSheet({ ruleName, isNew, config, onSaveConfig, onClose }) {
   );
 }
 
-export function RulesPanel({ config, state, api, toast, onSaveConfig, onEditingChange }) {
+export function RulesPanel({ scheduled, config, state, api, toast, onSaveConfig, onEditingChange }) {
+  const kind = scheduled ? "定时任务" : "规则";
   const [editingRule, setEditingRule] = useState(null);
   const [creating, setCreating] = useState(false);
   const [runTarget, setRunTarget] = useState(null);
@@ -278,7 +267,7 @@ export function RulesPanel({ config, state, api, toast, onSaveConfig, onEditingC
   async function togglePause(ruleName, paused) {
     try {
       await api(`/rules/${encodeURIComponent(ruleName)}/${paused ? "resume" : "pause"}`, "POST", {});
-      toast(paused ? "规则已恢复" : "规则已暂停");
+      toast(kind + (paused ? "已恢复" : "已暂停"));
     } catch (e) {
       toast(e.message, true);
     }
@@ -306,7 +295,7 @@ export function RulesPanel({ config, state, api, toast, onSaveConfig, onEditingC
     try {
       const next = structuredClone(config);
       if (next.projects.some((p) => projectRuleNames(next, p).includes(deleteTarget))) {
-        throw new Error("规则仍被项目绑定，请先编辑或移除对应项目");
+        throw new Error(`${kind}仍被项目绑定，请先编辑或移除对应项目`);
       }
       next.rules.rules = next.rules.rules.filter((r) => r.name !== deleteTarget);
       await onSaveConfig(next);
@@ -409,34 +398,29 @@ export function RulesPanel({ config, state, api, toast, onSaveConfig, onEditingC
     <div className="sc-container">
       <header className="sc-header">
         <div>
-          <h1>规则与定时</h1>
+          <h1>{scheduled ? "定时任务" : "事件规则"}</h1>
         </div>
         <div className="sc-header-actions">
           <Button theme="solid" icon={<IconPlus aria-hidden="true" />} onClick={() => setCreating(true)}>
-            添加规则
+            添加{kind}
           </Button>
         </div>
       </header>
 
-      <section className="sc-card">
-        <div className="sc-card-head">
-          <h2>
-            定时规则 <span className="sc-count">{cronRules.length}</span>
-          </h2>
-        </div>
-        {renderList(cronRules, "还没有定时规则")}
-      </section>
+      {scheduled ? (
+        <section className="sc-card">{renderList(cronRules, "还没有定时任务")}</section>
+      ) : (
+        <section className="sc-card">
+          <div className="sc-card-head">
+            <h2>
+              独立事件规则 <span className="sc-count">{independent.length}</span>
+            </h2>
+          </div>
+          {renderList(independent, "还没有独立事件规则")}
+        </section>
+      )}
 
-      <section className="sc-card">
-        <div className="sc-card-head">
-          <h2>
-            独立事件规则 <span className="sc-count">{independent.length}</span>
-          </h2>
-        </div>
-        {renderList(independent, "还没有独立事件规则")}
-      </section>
-
-      {projectEvents.length > 0 && (
+      {!scheduled && projectEvents.length > 0 && (
         <details className="sc-card">
           <summary>项目事件规则 <span className="sc-count">{projectEvents.length}</span></summary>
           {renderList(projectEvents, "")}
@@ -444,6 +428,7 @@ export function RulesPanel({ config, state, api, toast, onSaveConfig, onEditingC
       )}
 
       <RuleEditorSheet
+        scheduled={scheduled}
         ruleName={editingRule}
         isNew={creating}
         config={config}
@@ -455,14 +440,14 @@ export function RulesPanel({ config, state, api, toast, onSaveConfig, onEditingC
       />
 
       <Modal
-        title={`立即运行规则 · ${runTarget || ""}`}
+        title={`立即运行${kind} · ${runTarget || ""}`}
         visible={!!runTarget}
         onCancel={() => !busy && setRunTarget(null)}
         footer={null}
       >
         {runTarget && (
           <Form onSubmit={submitRun}>
-            <Form.Input field="subject" label="事项编号（可选）" placeholder="留空按规则默认事项执行" />
+            <Form.Input field="subject" label="事项编号（可选）" placeholder="留空使用默认事项" />
             <Form.TextArea field="reason" label="执行说明" rows={3} placeholder="说明本次手动运行的原因" />
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
               <Button disabled={busy} onClick={() => setRunTarget(null)}>
@@ -477,7 +462,7 @@ export function RulesPanel({ config, state, api, toast, onSaveConfig, onEditingC
       </Modal>
 
       <Modal
-        title="移除规则"
+        title={`移除${kind}`}
         visible={!!deleteTarget}
         onOk={confirmDelete}
         onCancel={() => !busy && setDeleteTarget(null)}

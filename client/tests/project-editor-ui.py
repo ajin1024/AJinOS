@@ -47,7 +47,7 @@ with tempfile.TemporaryDirectory(prefix="studio-project-editor-") as home:
             page.set_default_timeout(10_000)
             page.goto(url)
             expect(page.locator('#nav [data-view="messages"]')).to_have_text("对话", timeout=5000)
-            page.get_by_role("button", name="能力与沙箱", exact=True).click()
+            page.get_by_role("button", name="管理中心", exact=True).click()
             expect(page.get_by_role("button", name="项目管理", exact=True)).to_be_visible()
 
             current = page.request.get(url + "/api/config").json()

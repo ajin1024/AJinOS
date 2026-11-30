@@ -9,6 +9,7 @@
 // A U+2028 or U+2029 in what someone typed, which JSON leaves as it is, cuts the click's line and loses the click.
 // A closeable result card must offer the close button and a word-only channel its link; ordinary notices must not, and a
 // click on that button must close the ticket it names.
+// A replacement result card that offers to continue the ticket must report the message that actually carries the offer.
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -415,20 +416,20 @@ test("GitHub: signed or not taken, and what it says becomes a plain event", () =
 /** A Feishu channel handed these cards, with a lark-cli that refuses every update: what it ran, and what it told the hub. */
 async function refusedUpdates(given: Card[]) {
   const log = join(dir, "lark-patch.log");
-  const lark = join(dir, "lark-patch");
   rmSync(log, { force: true });
-  writeFileSync(
-    lark,
-    `#!/bin/sh
-echo "$*" >> "${log}"
-case "$*" in
-  *"event consume"*) exec sleep 30 ;;
-  *"messages patch"*) cat > /dev/null; exit 1 ;;
-  *) cat > /dev/null; echo '{"ok":true,"data":{"message_id":"om_new"}}' ;;
-esac
+  const lark = fakeLark(
+    "lark-patch",
+    `import { appendFileSync } from "node:fs";
+const args = process.argv.slice(2).join(" ");
+appendFileSync(${JSON.stringify(log)}, args + "\\n");
+if (args.startsWith("event consume")) setInterval(() => {}, 1000);
+else {
+  for await (const _ of process.stdin) {}
+  if (args.includes("messages patch")) process.exitCode = 1;
+  else console.log(JSON.stringify({ ok: true, data: { message_id: "om_new" } }));
+}
 `,
   );
-  chmodSync(lark, 0o755);
   const stop = new AbortController();
   const cards: Card[] = [...given];
   const calls: unknown[][] = [];
@@ -488,6 +489,18 @@ const resultCard: Card = {
   ticket: "T-000123",
   ticketState: readyTicket,
 };
+
+test("feishu reports the message carrying a replacement closed result card", async () => {
+  const { calls } = await refusedUpdates([
+    {
+      ...resultCard,
+      ref: "om_old",
+      version: 2,
+      ticketState: { ...readyTicket, state: "closed", status: "closed", outcome: "completed", closeable: false },
+    },
+  ]);
+  assert.deepEqual(calls, [["delivered", 5, 2, "om_new"]]);
+});
 
 test("feishu: a closeable result card carries a close button, and a closed one says how to reopen", () => {
   const ready = render(resultCard);

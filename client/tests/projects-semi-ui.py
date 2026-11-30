@@ -41,7 +41,7 @@ def run_test(url):
         page.goto(url)
         original = page.request.get(url.rstrip("/") + "/api/config").json()["value"]
         first_project = original["projects"][0]
-        page.get_by_role("button", name="能力与沙箱", exact=True).click()
+        page.get_by_role("button", name="管理中心", exact=True).click()
         expect(page).to_have_url(re.compile(r"#settings/projects$"))
         cards = page.get_by_role("region", name="项目卡片").get_by_role("button")
         expect(cards).to_have_count(len(original["projects"]))

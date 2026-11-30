@@ -20,9 +20,18 @@ test("parseHashRoute maps canonical and legacy hashes cleanly", () => {
   assert.deepEqual(parseHashRoute("#tasks?tab=todo"), { view: "tasks", section: null, tasksTab: "inbox" });
   assert.deepEqual(parseHashRoute("#settings"), { view: "settings", section: "projects", tasksTab: "list" });
   assert.deepEqual(parseHashRoute("#memory"), { view: "settings", section: "memory", tasksTab: "list" });
-  assert.deepEqual(parseHashRoute("#settings/gateway"), { view: "settings", section: "gateway", tasksTab: "list" });
+  for (const hash of ["#gateway", "#settings/gateway", "#settings/agents/gateway"]) {
+    const route = parseHashRoute(hash);
+    assert.deepEqual(route, { view: "settings", section: "agents/gateway", tasksTab: "list" });
+    assert.equal(routeToHash(route), "settings/agents/gateway");
+  }
   assert.deepEqual(parseHashRoute("#rules"), { view: "settings", section: "rules", tasksTab: "list" });
-  assert.deepEqual(parseHashRoute("#connections"), { view: "settings", section: "connections", tasksTab: "list" });
+  assert.deepEqual(parseHashRoute("#settings/schedules"), { view: "settings", section: "schedules", tasksTab: "list" });
+  for (const hash of ["#connections", "#settings/connections", "#settings/feishu/advanced"]) {
+    const route = parseHashRoute(hash);
+    assert.deepEqual(route, { view: "settings", section: "feishu/advanced", tasksTab: "list" });
+    assert.equal(routeToHash(route), "settings/feishu/advanced");
+  }
   assert.deepEqual(parseHashRoute("#agents"), { view: "settings", section: "agents", tasksTab: "list" });
   assert.deepEqual(parseHashRoute("#feishu-groups"), { view: "settings", section: "feishu", tasksTab: "list" });
   assert.deepEqual(parseHashRoute("#settings/nonexistent"), { view: "settings", section: "runtime", tasksTab: "list" });

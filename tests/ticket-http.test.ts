@@ -1,6 +1,7 @@
 // Prevent ticket numbers and closure leaking to workers, an owner closing work that is not ready, a misspelt close
 // field being ignored, and a ticket being unfindable or reopened twice. Also: a channel closing from a message it did not
 // send, an old result card closing a newer round, and a card link changing state by being looked at instead of pressed.
+// A replacement result message must still identify its card without taking over the original callback.
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { before, test } from "node:test";
@@ -139,6 +140,51 @@ test("a channel closes a ready ticket only from the message it delivered", async
   const again = await closeFrom(card.id, chat, { by: "me", ref: "om_http" });
   assert.deepEqual([again.status, again.json.changed], [200, false]);
   assert.equal(getView().get("cards", card.id)!.version, 2, "the delivered card is queued to be redrawn in place");
+});
+
+test("only the owner can trace a platform message to the card delivered by that channel", async () => {
+  reset();
+  execute("ingest", ["app", { id: "lookup", type: "normal.new", subject: "#lookup" }], Date.now());
+  const job = execute("claimNext", ["w1", "lookup-claim"], Date.now());
+  execute(
+    "finish",
+    [job.run, job.token, { outcome: "done", task: complete, notice: [{ title: "结果", text: "完成", fyi: true }] }],
+    Date.now(),
+  );
+  const card = await nextCard(chat);
+  const lookup = "/v1/cards/delivery?channel=chat&ref=message-1";
+  await call(`/v1/cards/${card.id}/delivered`, chat, { version: card.version, ref: "message-1" });
+  assert.equal((await call(lookup, chat)).status, 401);
+  assert.deepEqual((await call(lookup)).json.card, {
+    id: card.id,
+    result: true,
+    ticket: job.ticket.id,
+    rule: job.rule.name,
+    lane: "#lookup",
+  });
+  assert.equal((await call(lookup.replace("channel=chat", "channel=plain"))).json.card, null);
+});
+
+test("a replacement message for a closed ticket resolves to the original result card", async () => {
+  reset();
+  const now = Date.now();
+  execute("ingest", ["app", { id: "replacement", type: "normal.new", subject: "#replacement" }], now);
+  const job = execute("claimNext", ["w1", "replacement-claim"], now);
+  execute(
+    "finish",
+    [job.run, job.token, { outcome: "done", task: complete, notice: [{ title: "结果", text: "完成", fyi: true }] }],
+    now,
+  );
+  const card = await nextCard(chat);
+  const report = `/v1/cards/${card.id}/delivered`;
+  await call(report, chat, { version: card.version, ref: "message-original" });
+  await closeFrom(card.id, chat, { by: "me", ref: "message-original" });
+  const updated = await nextCard(chat);
+  await call(report, chat, { version: updated.version, ref: "message-replacement" });
+  const original = await call("/v1/cards/delivery?channel=chat&ref=message-original");
+  const replacement = await call("/v1/cards/delivery?channel=chat&ref=message-replacement");
+  assert.deepEqual(replacement.json.card, original.json.card);
+  assert.equal((await closeFrom(card.id, chat, { by: "me", ref: "message-replacement" })).status, 401);
 });
 
 test("the owner closes from the card too; a loose card and a missing one are refused", async () => {

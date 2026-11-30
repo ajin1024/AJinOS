@@ -135,6 +135,7 @@ export function DialogSidebar({
           <strong>待我处理</strong>
           <small>
             待拍板 {inbox.approvals.length} · 待验收 {inbox.reviews.length} · 歧义 {inbox.intakes.length}
+            {inbox.configProposal && " · 配置建议 1"}
           </small>
         </span>
         <span className="count">{inbox.total}</span>

@@ -66,7 +66,7 @@ export class MessageRouter {
     return { day, answers: countToday(answers), through: countToday(continuations) };
   }
 
-  async message(body) {
+  async message(body, { selectionText } = {}) {
     if (!body || typeof body !== "object" || Array.isArray(body)) throw bad("消息格式不正确");
     if (typeof body.text !== "string" || !body.text.trim() || [...body.text].length > 4000)
       throw bad("消息需要 1 到 4000 字");
@@ -124,6 +124,7 @@ export class MessageRouter {
         { ...input, text: dispatchText, requirementsConfirmed: !confirm },
         {
           directProject: Boolean(input.project),
+          ...(selectionText !== undefined && { selectionText }),
           confirm: confirm && !blocked,
           confirmedByDefault: !confirm && input.requirementsConfirmed !== true,
         },

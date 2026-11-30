@@ -37,9 +37,9 @@ with studio_home("studio-theme-ui-") as temp:
             page.goto(url + "/#overview")
             page.wait_for_selector(".super-agent-flow .canvas")
             page.wait_for_function("async () => (await (await fetch('/api/state')).json()).connected")
-            page.goto(url + "/#settings/runtime")
-            expect(page.get_by_text("外观主题", exact=True)).to_be_visible()
-            page.get_by_role("radio", name="瓷白蓝紫", exact=True).click()
+            toggle = page.locator("#rail-theme")
+            toggle.click()
+            expect(toggle).to_have_attribute("data-theme-mode", "light")
             expect(page.locator("#engine-power")).to_have_css("color", "rgb(22, 138, 91)")
             page.goto(url + "/#overview")
             submitted = page.request.post(url + "/api/messages", headers={"x-studio-action": "1"},
@@ -58,8 +58,8 @@ with studio_home("studio-theme-ui-") as temp:
                 return state?.runs.some(run => run.state === 'done');
             }""")
             for theme in ["light", "dark"]:
-                page.goto(url + "/#settings/runtime")
-                page.get_by_role("radio", name={"light": "瓷白蓝紫", "dark": "深蓝灰"}[theme]).click()
+                if toggle.get_attribute("data-theme-mode") != theme:
+                    toggle.click()
                 page.goto(url + "/#overview")
                 expect(page.locator("html")).to_have_attribute("data-theme", theme)
                 if theme == "dark":
@@ -69,7 +69,7 @@ with studio_home("studio-theme-ui-") as temp:
                 if artifacts: page.screenshot(path=str(artifacts / f"{theme}-workbench.png"), full_page=True)
 
                 page.goto(url + "/#settings/gateway")
-                expect(page.get_by_role("heading", name="项目识别网关", exact=True)).to_be_visible()
+                expect(page.get_by_role("tab", name="项目识别", exact=True)).to_have_attribute("aria-selected", "true")
                 if artifacts: page.screenshot(path=str(artifacts / f"{theme}-gateway.png"), full_page=True)
 
                 page.locator('#nav [data-view="settings"]').click()
@@ -105,7 +105,8 @@ with studio_home("studio-theme-ui-") as temp:
                 if artifacts: page.screenshot(path=str(artifacts / f"{theme}-kanban.png"), full_page=True)
                 page.locator(".kb-card").first.click()
                 expect(page.locator("#task-tabs")).to_be_visible()
-                assert page.locator("#drawer").evaluate("e=>getComputedStyle(e).backgroundColor") == expected
+                panel_color = "rgb(33, 38, 54)" if theme == "dark" else "rgb(255, 255, 255)"
+                expect(page.locator("#drawer")).to_have_css("background-color", panel_color)
                 assert abs(page.locator("#drawer").bounding_box()["width"] - 368) <= 1
                 if artifacts: page.screenshot(path=str(artifacts / f"{theme}-task-detail.png"), full_page=True)
                 page.keyboard.press("Escape")
@@ -130,7 +131,6 @@ with studio_home("studio-theme-ui-") as temp:
                     if artifacts: page.screenshot(path=str(artifacts / f"{theme}-390-{view}.png"))
                 page.set_viewport_size({"width": 1600, "height": 1000})
 
-            toggle = page.locator("#rail-theme")
             expect(toggle).to_have_attribute("data-theme-mode", "dark")
             toggle.click()
             expect(page.locator("#rail-theme-picker")).to_have_count(0)
@@ -145,8 +145,8 @@ with studio_home("studio-theme-ui-") as temp:
             toggle.click()
             expect(page.locator("html")).to_have_attribute("data-theme-mode", "dark")
             expect(toggle).to_have_attribute("data-theme-mode", "dark")
-            page.goto(url + "/#settings/runtime")
-            page.get_by_role("radio", name="跟随系统").click()
+            toggle.click()
+            expect(toggle).to_have_attribute("data-theme-mode", "system")
             for theme in ["dark", "light"]:
                 page.emulate_media(color_scheme=theme)
                 expect(page.locator("html")).to_have_attribute("data-theme", theme)

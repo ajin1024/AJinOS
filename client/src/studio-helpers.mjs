@@ -4,14 +4,15 @@ import { EFFORT_NAMES, isImportedExecutor } from "./executor-presets.mjs";
 export const SETTINGS_SECTIONS = [
   "projects",
   "memory",
-  "gateway",
   "rules",
-  "connections",
+  "schedules",
+  "feishu/advanced",
   "feishu",
   "runtime",
   "agents",
+  "agents/gateway",
   "logs",
-  "advanced",
+  "json",
 ];
 
 // Map both canonical hashes and legacy direct links into a single normalized route.
@@ -20,7 +21,8 @@ export function parseHashRoute(rawHash) {
     .replace(/^#/, "")
     .trim();
   if (clean === "messages") return { view: "messages", section: null, tasksTab: "list", topic: null };
-  if (clean === "inbox") return { view: "messages", section: "inbox", tasksTab: "list", topic: null };
+  if (["inbox", "advanced", "settings/advanced"].includes(clean))
+    return { view: "messages", section: "inbox", tasksTab: "list", topic: null };
   if (!clean || clean === "overview" || clean === "tasks/overview") return { view: "tasks", section: null, tasksTab: "overview" };
   if (clean === "tasks/plans") return { view: "tasks", section: null, tasksTab: "plans" };
   if (clean.startsWith("messages/")) {
@@ -38,6 +40,10 @@ export function parseHashRoute(rawHash) {
   const projectRoute = /^(?:settings\/)?projects(?:\/([a-z][a-z0-9-]{0,39}))?$/.exec(clean);
   if (clean === "settings" || projectRoute)
     return { view: "settings", section: "projects", tasksTab: "list", ...(projectRoute?.[1] && { projectId: projectRoute[1] }) };
+  if (clean === "connections" || clean === "settings/connections")
+    return { view: "settings", section: "feishu/advanced", tasksTab: "list" };
+  if (clean === "gateway" || clean === "settings/gateway")
+    return { view: "settings", section: "agents/gateway", tasksTab: "list" };
   if (clean.startsWith("settings/")) {
     const part = clean.slice("settings/".length);
     return {
@@ -47,16 +53,13 @@ export function parseHashRoute(rawHash) {
     };
   }
   const legacySettings = {
-    gateway: "gateway",
     rules: "rules",
-    connections: "connections",
     agents: "agents",
     memory: "memory",
     runtime: "runtime",
     "feishu-groups": "feishu",
     feishu: "feishu",
     logs: "logs",
-    advanced: "advanced",
   };
   if (Object.hasOwn(legacySettings, clean)) {
     return { view: "settings", section: legacySettings[clean], tasksTab: "list" };

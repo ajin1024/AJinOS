@@ -1,12 +1,14 @@
 import { businessProjects } from "../gateway-config.mjs";
+import { feishuCapabilities } from "../feishu-status.mjs";
 import { resolveRoleCandidates } from "../../role-routing.mjs";
 
 const sourceLabels = {
-  feishu: "飞书私聊 / 群采集",
+  feishu: "飞书",
   github: "GitHub Issue",
-  timer: "定时规则",
+  timer: "定时任务",
 };
 const isFeishuSource = (id) => id === "feishu" || /^feishu[-_]/i.test(id);
+const routesThroughStudio = (event) => event?.source === "local" && !event.type?.startsWith("feishu.");
 const activeRun = (run) => ["queued", "claimed"].includes(run.state);
 const receiptItem = (task) => ({ key: `task:${task.key}`, task, title: task.title });
 const isReview = (task) =>
@@ -159,13 +161,11 @@ export function buildFlowModel({
     if (isToday(message.at)) through++;
     if (message.topic) continuedTopics.add(message.topic);
   }
+  const feishu = feishuCapabilities(snapshot, state);
+  const feishuDirect = Object.keys(rules.sources || {}).some(isFeishuSource) ||
+    state.sources?.some((source) => isFeishuSource(source.id)) || snapshot.feishu?.groupCount > 0;
   const enabled = {
-    feishu: Boolean(
-      rules.channels?.feishu ||
-      Object.keys(rules.sources || {}).some(isFeishuSource) ||
-      state.sources?.some((source) => isFeishuSource(source.id)) ||
-      agents.has("feishu-inbox-reader"),
-    ),
+    feishu: Boolean(feishuDirect || feishu.privateMessages.online),
     github:
       [...githubSources].some(
         (id) => Object.hasOwn(rules.sources || {}, id) || state.sources?.some((source) => source.id === id),
@@ -176,8 +176,17 @@ export function buildFlowModel({
   };
   const observedSources = new Set();
   const activityBySource = new Map();
+  const feishuRoutes = new Set(feishuDirect ? ["hub"] : []);
+  if (feishu.privateMessages.online) feishuRoutes.add("router");
   for (const run of runs) {
-    for (const source of new Set(run.events?.map((event) => eventSource(event, run)).filter(Boolean))) {
+    const sources = new Set();
+    for (const event of run.events || []) {
+      const source = eventSource(event, run);
+      if (!source) continue;
+      sources.add(source);
+      if (source === "feishu") feishuRoutes.add(routesThroughStudio(event) ? "router" : "hub");
+    }
+    for (const source of sources) {
       observedSources.add(source);
       if (activeRun(run)) activityBySource.set(source, (activityBySource.get(source) || 0) + 1);
     }
@@ -210,6 +219,8 @@ export function buildFlowModel({
   const { candidates: verify } = resolveRoleCandidates(config, "verify", { kind: "verify" });
   return {
     sources,
+    feishu,
+    feishuRoutes: [...feishuRoutes],
     projects,
     workers,
     approvals,
@@ -262,8 +273,7 @@ export function traceFlow(model, target) {
   const event = first?.events?.[0] || (card?.source && { source: card.source });
   const source = model.eventSource(event, first);
   const hasSource = model.sources.some((entry) => entry.id === source);
-  const routed = event?.source === "local" && !event.type?.startsWith("feishu.");
-  if (routed) {
+  if (routesThroughStudio(event)) {
     if (hasSource) link(source, "router", "router");
     nodes.add(model.continuedTopics.has(task?.topic) && task?.runs.length > 1 ? "fast" : "slow");
     link("router", "hub", "router");

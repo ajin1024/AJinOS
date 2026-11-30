@@ -7,6 +7,7 @@ import { GatewayModel } from "./gateway-model.mjs";
 import { flowsFor, businessProjects, newTaskTiers, projectTags } from "./src/gateway-config.mjs";
 import { selectExecutionTarget } from "./role-routing.mjs";
 import { modelExecutorFor } from "./src/flow-executors.mjs";
+import { RouteExperiences, routeClues } from "./route-experience.mjs";
 export { flowsFor, flowType } from "./src/gateway-config.mjs";
 
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -61,6 +62,7 @@ export class Gateway {
       "CREATE TABLE IF NOT EXISTS gateway_facts(seq INTEGER PRIMARY KEY, key TEXT NOT NULL, data TEXT NOT NULL); CREATE INDEX IF NOT EXISTS gateway_facts_key ON gateway_facts(key,seq)",
     );
     db.exec("CREATE TABLE IF NOT EXISTS project_profile_cache(project TEXT PRIMARY KEY, data TEXT NOT NULL)");
+    this.experiences = new RouteExperiences(this);
   }
   read(key) {
     const row = this.db.prepare("SELECT data FROM gateway_facts WHERE key=? ORDER BY seq DESC LIMIT 1").get(key);
@@ -294,11 +296,17 @@ export class Gateway {
     if (config.gateway?.enabled === false) return pending("智能识别已关闭，请选择项目");
     if (!candidatesConfig.length) return pending("请先登记项目");
     const text = body.text.toLocaleLowerCase();
+    const named = candidatesConfig.some((p) => [p.id, p.name, p.cwd].some((word) => word && text.includes(word.toLocaleLowerCase())));
+    const examples = explicit || named ? [] : this.experiences.matching(candidatesConfig, text);
+    const exampleProjects = [...new Set(examples.map((item) => item.project))];
+    if (exampleProjects.length > 1)
+      return pending("相似的任务曾选过不同项目，请确认这次归属。", exampleProjects);
     const matches = candidatesConfig.filter((p) =>
       [p.id, p.name, p.cwd, ...this.projectTags(p)].some((word) => word && text.includes(word.toLocaleLowerCase())),
     );
     if (
       !explicit &&
+      !examples.length &&
       matches.length === 1 &&
       !newTaskTiers(config, matches[0], "default")
     )
@@ -320,7 +328,8 @@ export class Gateway {
         };
       });
     try {
-      const output = await this.model("route", { text: body.text, projects }, config);
+      const experiences = examples.slice(0, 3);
+      const output = await this.model("route", { text: body.text, projects, ...(experiences.length > 0 && { experiences }) }, config);
       if (output?.needsConfirmation === true)
         return {
           project: null,
@@ -342,10 +351,11 @@ export class Gateway {
         typeof output.project !== "string" ||
         typeof output.flow !== "string"
       )
-        return pending(
-          "无法唯一确定项目，请选择" + (cleanText(output?.reason, 600) ? `：${output.reason}` : ""),
-          candidates,
-        );
+        return {
+          ...pending("无法唯一确定项目，请选择" + (cleanText(output?.reason, 600) ? `：${output.reason}` : ""),
+            [...new Set([...exampleProjects, ...candidates])]),
+          clues: routeClues(output?.clues, body.text),
+        };
       const project = candidatesConfig.find((p) => p.id === output.project);
       if (!project) return pending("识别结果不属于已登记的业务项目");
       if ((explicit && output.project !== explicit.project.id) || output.flow !== flowId)
@@ -353,10 +363,12 @@ export class Gateway {
       const tiered = newTaskTiers(config, project, output.flow);
       if (tiered && !["simple", "complex"].includes(output.complexity))
         return pending("请手动选择任务等级", [output.project]);
+      const cited = experiences.find((e) => e.id === output.experienceId && e.project === project.id);
       return this.resolve(config, output.project, output.flow, {
         topic,
         complexity: tiered ? body.complexity || output.complexity : null,
-        reason: output.reason,
+        reason: cited ? `${output.reason}（参考你确认的项目经验：${cited.clues.join("、")} → ${project.name}）` : output.reason,
+        ...(cited && { experienceId: cited.id }),
         profileVersion: projects.find((p) => p.id === output.project)?.profile?.version || null,
       });
     } catch (error) {

@@ -155,26 +155,6 @@ body[theme-mode="dark"] .semi-switch-checked {
   display: none;
 }
 
-.studio-theme-pills {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-}
-.studio-theme-pill {
-  height: 32px;
-  border-radius: 8px;
-  border: 1px solid var(--ui-line);
-  background: var(--ui-surface);
-  color: var(--ui-text);
-  font-size: 12px;
-  font-weight: 540;
-}
-.studio-theme-pill.active {
-  background: var(--ui-soft);
-  border-color: var(--ui-accent-line);
-  color: var(--ui-accent-ink);
-  font-weight: 650;
-}
 /* First-level Project Space page */
 .ps-page-host {
   flex: 1;

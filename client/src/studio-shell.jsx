@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ConfigProvider, Modal } from "@douyinfe/semi-ui";
+import { Button, ConfigProvider, Modal } from "@douyinfe/semi-ui";
 import {
   IconComment,
   IconContrast,
@@ -21,6 +21,7 @@ import motionCss from "./studio-motion.css";
 import projectCss from "./project-space.css";
 import flowCss from "./workbench/super-agent-flow.css";
 import { ProjectSpace } from "./project-space.jsx";
+import { ConfigProposalCard } from "./messages/config-proposal-card.jsx";
 import { SettingsCenter } from "./settings/settings-center.jsx";
 import { TaskCenter } from "./tasks/task-center.jsx";
 import { MessageCenter } from "./messages/message-center.jsx";
@@ -54,6 +55,8 @@ function applyThemeMode(mode) {
   else document.body.removeAttribute("theme-mode");
   return normalized;
 }
+
+const developerModeKey = "studio-developer-mode";
 
 function StudioShell({
   route,
@@ -91,6 +94,7 @@ function StudioShell({
   onInspectEntry,
   onCloseDrawer,
   onIntakeDismiss,
+  onReviewProposal,
   cancelRunId,
   onRequestCancelRun,
   onCloseCancelRun,
@@ -113,6 +117,22 @@ function StudioShell({
   onOpenTicket,
   hasUnsavedForm,
 }) {
+  const [developerMode, setDeveloperMode] = React.useState(() => localStorage.getItem(developerModeKey) === "on");
+  React.useEffect(() => {
+    function syncMode(event) {
+      if (event.key === developerModeKey || event.key === null) {
+        setDeveloperMode(localStorage.getItem(developerModeKey) === "on");
+      }
+    }
+    window.addEventListener("storage", syncMode);
+    return () => window.removeEventListener("storage", syncMode);
+  }, []);
+
+  function changeDeveloperMode(enabled) {
+    localStorage.setItem(developerModeKey, enabled ? "on" : "off");
+    setDeveloperMode(enabled);
+  }
+
   const [tracked, setTracked] = useState(null);
   const chief = useChiefActivity(api, toast);
   const [themeMode, setThemeMode] = useState(() =>
@@ -122,7 +142,7 @@ function StudioShell({
   const [versionLabel, setVersionLabel] = useState("");
   const [windowsUpdate, setWindowsUpdate] = useState(null);
   const [versionProgress, setVersionProgress] = useState("");
-  const [engineConfirm, setEngineConfirm] = useState({ operation: "stop", visible: false });
+  const [engineConfirm, setEngineConfirm] = useState({ mode: "manage", visible: false });
   const [engineOperation, setEngineOperation] = useState(null);
   const engineBusy = Boolean(engineOperation);
   const [cancelBusy, setCancelBusy] = useState(false);
@@ -275,10 +295,12 @@ function StudioShell({
         stopped: "启动引擎",
       }[engineState];
   const engineLabel = canControlEngine && engineStarted && !engineBusy
-    ? engineState === "online" ? "引擎正在运行，点击停止" : "引擎连接中断，点击停止"
+    ? engineState === "online" ? "引擎正在运行，点击管理" : "引擎连接中断，点击管理"
     : engineStatus;
-  const confirmingEngineStop = engineConfirm.operation === "stop";
-  const engineConfirmLabel = confirmingEngineStop ? "停止引擎" : "重启引擎";
+  const manageEngine = engineConfirm.mode === "manage";
+  const closeEngineDialog = () => {
+    if (!engineBusy) setEngineConfirm((current) => ({ ...current, visible: false }));
+  };
   const hasUpdate = Boolean(windowsUpdate?.tag && windowsUpdate.state !== "error");
   const themeLabels = { light: "白天", dark: "黑夜", system: "自动" };
   const currentThemeLabel = themeLabels[themeMode] || "自动";
@@ -295,10 +317,10 @@ function StudioShell({
   const navItems = [
     { id: "tasks", label: "工作台", icon: <IconLayers aria-hidden="true" /> },
     { id: "messages", label: "对话", icon: <IconComment aria-hidden="true" />, badge: inbox.total },
-    { id: "settings", label: "能力与沙箱", icon: <IconSetting aria-hidden="true" /> },
+    { id: "settings", label: "管理中心", icon: <IconSetting aria-hidden="true" /> },
   ];
 
-  const pressEngine = () => engineStarted ? setEngineConfirm({ operation: "stop", visible: true }) : runEngine("start");
+  const pressEngine = () => engineStarted ? setEngineConfirm({ mode: "manage", visible: true }) : runEngine("start");
   const openThread = (topic) => onNavigate({ view: "messages", topic });
   const details = (task, compact = false, flowDetails = false) => (
     <TaskDetailPanel
@@ -338,7 +360,8 @@ function StudioShell({
 
   return (
     <ConfigProvider>
-      <div className="shell" data-studio-view={route.view} data-tasks-tab={route.tasksTab}>
+      <div className="shell" data-studio-view={route.view} data-tasks-tab={route.tasksTab}
+        data-window-overlay={navigator.windowControlsOverlay?.visible || undefined}>
         <header className="studio-header">
           <a
             className="studio-brand"
@@ -351,7 +374,7 @@ function StudioShell({
           >
             <img src={brandIcon} alt="" aria-hidden="true" />
           </a>
-          {!messageView && <h1 className="studio-view-title">{route.view === "tasks" ? "工作台" : "能力与沙箱"}</h1>}
+          {!messageView && <h1 className="studio-view-title">{route.view === "tasks" ? "工作台" : "管理中心"}</h1>}
           {route.view === "tasks" && (
             <nav className="studio-operation-tabs" aria-label="工作台视图">
               {[
@@ -482,6 +505,10 @@ function StudioShell({
               conversations={conversations}
               receipts={receipts}
               inbox={inbox}
+              proposalCard={inbox.configProposal && (
+                <ConfigProposalCard key={inbox.configProposal.id} proposal={inbox.configProposal}
+                  developerMode={developerMode} onReview={onReviewProposal} />
+              )}
               drawer={
                 drawerTask && (
                   <aside className="thread-drawer" aria-label="工单详情">
@@ -542,8 +569,8 @@ function StudioShell({
 
           {route.view === "settings" && config && (
             <SettingsCenter
-              themeMode={themeMode}
-              selectTheme={selectTheme}
+              developerMode={developerMode}
+              onDeveloperModeChange={changeDeveloperMode}
               section={route.section}
               projectSpace={projectSpace}
               onSelectSection={(section) => onNavigate({ view: "settings", section })}
@@ -556,11 +583,8 @@ function StudioShell({
               onImportExecutor={onImportExecutor}
               onSavedConfig={onSavedConfig}
               onSaveProject={onSaveProject}
-              onEngineControl={onEngineControl}
-              onRequestEngineRestart={() => setEngineConfirm({ operation: "restart", visible: true })}
+              onRequestEngineRestart={() => setEngineConfirm({ mode: "restart", visible: true })}
               onRestartRequired={onRestartRequired}
-              windowsUpdate={windowsUpdate}
-              versionProgress={versionProgress}
               onEditingChange={onEditingChange}
               onOpenTicket={onOpenTicket}
             />
@@ -614,20 +638,22 @@ function StudioShell({
       </Modal>
 
       <Modal
-        title={engineConfirmLabel}
+        title={manageEngine ? "管理引擎" : "重启引擎"}
         visible={engineConfirm.visible}
-        onOk={() => runEngine(engineConfirm.operation)}
-        onCancel={() => !engineBusy && setEngineConfirm((current) => ({ ...current, visible: false }))}
-        okText={engineConfirmLabel}
-        okButtonProps={{ "aria-label": engineConfirmLabel }}
-        cancelText="取消"
-        cancelButtonProps={{ "aria-label": "取消" }}
-        okType={confirmingEngineStop ? "danger" : "primary"}
-        confirmLoading={engineBusy}
+        onCancel={closeEngineDialog}
+        footer={
+          <>
+            <Button type="tertiary" autoFocus disabled={engineBusy} onClick={closeEngineDialog}>取消</Button>
+            {manageEngine && (
+              <Button type="danger" disabled={engineBusy} loading={engineOperation === "stop"} onClick={() => runEngine("stop")}>停止引擎</Button>
+            )}
+            <Button theme="solid" disabled={engineBusy} loading={engineOperation === "restart"} onClick={() => runEngine("restart")}>重启引擎</Button>
+          </>
+        }
       >
         <p className="sc-muted">
-          {confirmingEngineStop
-            ? "停止期间暂停接收、派发任务。已在运行的 Agent 会继续执行，重新启动引擎后接回结果。"
+          {manageEngine
+            ? "停止期间会暂停接收和派发任务。已在运行的 Agent 会继续执行，引擎启动后接回结果。"
             : "引擎会短暂断开。已在运行的 Agent 会继续执行，重启后接回结果。"}
         </p>
       </Modal>

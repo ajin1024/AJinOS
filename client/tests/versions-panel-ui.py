@@ -99,8 +99,8 @@ with running_studio("studio-versions-ui-") as url, sync_playwright() as playwrig
     expect(panel).to_be_hidden()
 
     page.goto(url + "/#settings/advanced")
-    expect(page.get_by_role("heading", name="桌面端版本与更新")).to_be_visible()
-    expect(page.locator(".version-current")).to_contain_text("开发版 4fc2efac")
+    expect(page.get_by_role("heading", name="待我处理", exact=True)).to_be_visible()
+    expect(page.locator(".version-current")).to_have_count(0)
 
     page = browser.new_page(viewport={"width": 1280, "height": 720}, color_scheme="dark", reduced_motion="reduce")
     page.add_init_script(f"({FIXTURE})({{installed: false, preview: true}})")

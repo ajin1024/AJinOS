@@ -41,7 +41,7 @@ const indexes: Partial<Record<Table, string[][]>> = {
     ["rule", "lane", "key", "id"],
     ["rule", "lane", "event_id", "id"],
   ],
-  deliveries: [["channel"], ["card_id"]],
+  deliveries: [["channel"], ["card_id"], ["channel", "ref"], ["channel", "replacement_ref"]],
   due: [["at"]],
 };
 const field = (name: string) => `json_extract(data,'$.${name}')`;

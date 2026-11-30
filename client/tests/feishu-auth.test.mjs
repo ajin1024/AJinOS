@@ -66,6 +66,14 @@ if (domain === "auth" && action === "status") {
     assert.equal(runtime.channels.feishu.user, "ou_owner");
     assert.ok(runtime.channels.feishu.key);
     assert.equal((await (await request("/feishu/auth/status", undefined, "GET")).json()).notification.configured, true);
+    const snapshot = await (await request("/state", undefined, "GET")).json();
+    assert.deepEqual(snapshot.feishu, {
+      privateReceiverConfigured: false,
+      privateReceiverState: "disabled",
+      privateReceiverError: null,
+      notificationConfigured: true,
+      groupCount: 0,
+    });
     const setup = await (await request("/config", undefined, "GET")).json();
     setup.value.rules.agents.verify = {
       name: "验收用命令", use: "command", command: [process.execPath, "-e", "console.log('done')"], worker: runtime.worker.name,

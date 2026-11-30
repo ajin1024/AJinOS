@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory(prefix="studio-dialog-e2e-") as temp:
                     page.wait_for_selector(".mc-stage")
 
                     # Create project on first-level Project Space page
-                    page.get_by_role("button", name="能力与沙箱", exact=True).click()
+                    page.get_by_role("button", name="管理中心", exact=True).click()
                     page.get_by_role("button", name="添加项目", exact=True).click()
                     page.locator('input[name="cwd"]').fill(str(workspace))
                     page.get_by_role("button", name="添加项目", exact=True).click()
@@ -96,9 +96,9 @@ with tempfile.TemporaryDirectory(prefix="studio-dialog-e2e-") as temp:
                     # Gateway blockedTerms persistence & real 422 interception
                     page.locator('#nav [data-view="settings"]').click()
                     page.locator('[data-settings-section="agents"]').click()
-                    page.get_by_role("button", name="项目识别网关", exact=True).click()
+                    page.get_by_role("tab", name="项目识别", exact=True).click()
                     page.locator('textarea[name="blockedTerms"]').fill("禁止测试词")
-                    page.get_by_role("button", name="保存网关规则", exact=True).click()
+                    page.get_by_role("button", name="保存设置", exact=True).click()
                     page.reload()
                     expect(page.locator('textarea[name="blockedTerms"]')).to_have_value("禁止测试词")
 

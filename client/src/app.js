@@ -345,7 +345,8 @@ function currentInbox(conversations = currentConversations()) {
     relations: taskRelations, links: taskLinks, cards: state().cards, timers: state().timers,
     tickets: currentTickets(), taskWorkflows: snapshot.taskWorkflows,
   });
-  const inbox = buildMessageInbox({ conversations, receipts, cards: state().cards, intakes: snapshot.taskIntakes });
+  const inbox = buildMessageInbox({ conversations, receipts, cards: state().cards, intakes: snapshot.taskIntakes,
+    configProposal: snapshot.configProposal });
   return { inbox, receipts };
 }
 
@@ -729,6 +730,13 @@ function render() {
     messages: messageRows,
     receipts,
     inbox,
+    onReviewProposal: async (id, action) => {
+      const result = await api(`/config/draft/${action}`, "POST", { id });
+      if (snapshot.configProposal?.id === id) snapshot.configProposal = null;
+      if (action === "apply") applySavedConfiguration(result);
+      else render();
+      toast(action === "discard" ? "配置建议已放弃" : result.restartRequired ? "配置已保存，部分设置需要重启引擎" : "配置已保存");
+    },
     api,
     toast,
     onNavigate: (next) => {

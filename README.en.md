@@ -31,6 +31,7 @@ One machine is enough — no cloud server and no inbound ports required.
 - **Zero-cost wait**: while waiting for your decision, the agent process exits and state lives locally. Reply three days later and it resumes the original session with zero processes running and zero tokens spent in between.
 - **Executors for project workflows**: save the CLI, model, reasoning effort, and speed as one configuration, then reuse it across model nodes. Existing conversations continue on their original execution routes.
 - **Built-in result center & workspace**: answer approval cards inline, inspect real-time progress, and accept or request rework right inside AJinOS Studio. New work enters through channels (Feishu, GitHub issues, schedules); the app itself has no chat box or new-task form.
+- **Feishu direct-message intake**: explicitly enable the receiver in Studio to start tasks from your bound Feishu account. Results, failures and clarification questions return to the original conversation regardless of notification settings. See the [setup steps](client/README.md#飞书私聊接收).
 - **Connect an agent in one line**: no SDK and no agent source changes. Any CLI tool that accepts a prompt and prints a final reply can connect.
 - **One ticket per matter**: required flow steps (`flow`) gate acceptance, and only you can close a ticket.
 - **Strict security boundaries**: external text goes only into local data files and never into prompts; rules alone decide which agent runs, where, and with what access.
@@ -114,12 +115,14 @@ These screenshots show an isolated local Studio with demo projects and tasks.
 - **Live Workbench**: visualize projects, routing gateway, executors, queue reasons, and live task flow with light/dark/system themes.
 - **Message Record & Approvals**: view text and image records, answer inline cards, and get system tray alerts. The app has no chat box, drafts, or chat hotkey; new work arrives through channels.
 - **3-Role Routing & Configurable Models**: configure Claude Code, Codex, or Antigravity (ACP) across Plan / Execute / Verify roles; leaving model blank inherits your CLI's default.
+  In the Settings Center, open Executors → Project Recognition to choose the model for routing new conversations and manage text blocking rules.
 - **Task Center & Chief of Staff**: unified inbox for pending items, board/list views, zero-token global briefs, Q&A, multi-ticket DAG plans, and owner acceptance synced to native Hub tickets.
 - **Project Management & Long-Term Memory** offers automatically generated and editable routing tags, per-project permissions, and owner-approved memory archives.
+  The memory archive also shows which owner-confirmed project choices helped route later topics. You can correct or delete these examples.
 
 See the [Studio guide](client/README.md) (Chinese) and [Studio architecture](docs/studio-architecture.md).
 
-- **AJinOS configuration assistant**. A new workspace starts with a single AJinOS project that uses the bundled MCP service to propose settings for review and approval in the desktop app.
+- **AJinOS configuration assistant**. A new workspace starts with a single AJinOS project that uses the bundled MCP service to propose settings for review. Reply to the diff in your bound Feishu DM to apply or discard it, or review it in the desktop inbox.
 - **Executor import**: save multiple model and reasoning settings for one CLI and choose a profile when creating a task.
 
 ## How it works

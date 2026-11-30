@@ -1,10 +1,10 @@
 import React from "react";
-import { Banner } from "@douyinfe/semi-ui";
+import { Banner, TabPane, Tabs } from "@douyinfe/semi-ui";
 import {
   IconChevronDown,
+  IconClock,
   IconCode,
   IconComment,
-  IconConnectionPoint1,
   IconFolder,
   IconServer,
   IconList,
@@ -22,20 +22,21 @@ import { LogsPanel } from "./logs-panel.jsx";
 import { AdvancedPanel } from "./advanced-panel.jsx";
 
 const PANELS = [
-  { id: "projects", label: "项目管理", icon: IconFolder },
   { id: "agents", label: "执行器", icon: IconServer },
-  { id: "memory", label: "长期记忆档案", icon: IconList },
-  { id: "rules", label: "规则与定时", icon: IconList },
-  { id: "gateway", label: "项目识别网关", icon: IconConnectionPoint1 },
-  { id: "connections", label: "来源与通知", icon: IconConnectionPoint1 },
-  { id: "feishu", label: "飞书群聊采集", icon: IconComment },
-  { id: "runtime", label: "运行环境与引擎", icon: IconSetting },
+  { id: "projects", label: "项目管理", icon: IconFolder },
+  { id: "memory", label: "长期记忆", icon: IconList },
+  { id: "rules", label: "事件规则", icon: IconList },
+  { id: "schedules", label: "定时任务", icon: IconClock },
+  { id: "feishu", label: "消息渠道", icon: IconComment },
+  { id: "runtime", label: "系统配置", icon: IconSetting },
   { id: "logs", label: "引擎日志", icon: IconTerminal },
-  { id: "advanced", label: "高级 JSON 与版本", icon: IconCode },
+  { id: "json", label: "高级 JSON", icon: IconCode },
 ];
 
 export function SettingsCenter({
-  themeMode, selectTheme, section,
+  section,
+  developerMode,
+  onDeveloperModeChange,
   onSelectSection,
   config,
   snapshot,
@@ -46,26 +47,27 @@ export function SettingsCenter({
   onSavedConfig,
   onImportExecutor,
   onSaveProject,
-  onEngineControl,
   onRequestEngineRestart,
   onRestartRequired,
-  windowsUpdate,
-  versionProgress,
   onEditingChange,
   projectSpace,
   onOpenTicket,
 }) {
   const [showNav, setShowNav] = React.useState(false);
-  const active = section || "projects";
-  const navActive = active;
+  const hiddenTool = ["logs", "json"].includes(section) && !developerMode;
+  React.useEffect(() => {
+    if (hiddenTool) window.location.replace("#settings/runtime");
+  }, [hiddenTool]);
+  const active = hiddenTool ? "runtime" : section || "projects";
+  const navActive = active.split("/")[0];
 
   return (
     <div className={`sc-shell admin-settings ${active === "feishu" ? "sc-channel-shell" : ""}`} data-nav-open={showNav}>
       <button className="sc-menu-toggle" aria-expanded={showNav} onClick={() => setShowNav(!showNav)}>
-        能力与沙箱导航 <IconChevronDown size="small" aria-hidden="true" />
+        管理中心导航 <IconChevronDown size="small" aria-hidden="true" />
       </button>
-      <nav className="sc-nav" aria-label="能力与沙箱导航">
-        {PANELS.map(({ id, label, icon: Icon }) => (
+      <nav className="sc-nav" aria-label="管理中心导航">
+        {PANELS.filter(({ id }) => developerMode || !["logs", "json"].includes(id)).map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
                 type="button"
@@ -80,7 +82,7 @@ export function SettingsCenter({
         ))}
       </nav>
 
-      <section className={`sc-main ${active === "logs" ? "sc-main-full" : ""} ${active === "projects" ? "sc-project-main" : ""}`} aria-label="能力与沙箱内容">
+      <section className={`sc-main ${active === "logs" ? "sc-main-full" : ""} ${active === "projects" ? "sc-project-main" : ""}`} aria-label="管理中心内容">
         {!snapshot.connected && (
           <Banner
             type="warning"
@@ -89,14 +91,13 @@ export function SettingsCenter({
           />
         )}
         {active === "projects" && projectSpace}
-        {active === "gateway" && (
-          <GatewayPanel config={config} onSaveConfig={onSaveConfig} onEditingChange={onEditingChange} />
-        )}
         {active === "memory" && (
           <MemoryPanel config={config} api={api} toast={toast} onOpenTicket={onOpenTicket} />
         )}
-        {active === "rules" && (
+        {(active === "rules" || active === "schedules") && (
           <RulesPanel
+            key={active}
+            scheduled={active === "schedules"}
             config={config}
             state={state}
             api={api}
@@ -105,8 +106,9 @@ export function SettingsCenter({
             onEditingChange={onEditingChange}
           />
         )}
-        {active === "connections" && (
+        {active === "feishu/advanced" && (
           <ConnectionsPanel
+            onBack={() => onSelectSection("feishu")}
             config={config}
             state={state}
             api={api}
@@ -118,40 +120,48 @@ export function SettingsCenter({
           />
         )}
         {active === "feishu" && (
-          <FeishuPanel api={api} toast={toast} snapshot={snapshot} config={config} onSaveConfig={onSaveConfig} onSavedConfig={onSavedConfig} onRestartRequired={onRestartRequired}
+          <FeishuPanel api={api} toast={toast} snapshot={snapshot} config={config} onOpenAdvanced={() => onSelectSection("feishu/advanced")} onSavedConfig={onSavedConfig} onRestartRequired={onRestartRequired}
             onRequestEngineRestart={onRequestEngineRestart} onEditingChange={onEditingChange} />
         )}
         {active === "runtime" && (
-          <RuntimePanel themeMode={themeMode} selectTheme={selectTheme}
+          <RuntimePanel
+            developerMode={developerMode}
+            onDeveloperModeChange={onDeveloperModeChange}
             config={config}
             snapshot={snapshot}
             api={api}
             toast={toast}
             onSaveConfig={onSaveConfig}
-            onEngineControl={onEngineControl}
             onEditingChange={onEditingChange}
           />
         )}
-        {active === "agents" && (
-          <AgentsPanel
-            config={config}
-            api={api}
-            onSavedConfig={onSavedConfig}
-            onSaveConfig={onSaveConfig}
-            onImportExecutor={onImportExecutor}
-            onEditingChange={onEditingChange}
-          />
+        {navActive === "agents" && (
+          <div className="sc-container">
+            <header className="sc-header">
+              <h1>执行器</h1>
+            </header>
+            <Tabs type="line" activeKey={active} onChange={onSelectSection} keepDOM={false}>
+              <TabPane tab="执行配置" itemKey="agents">
+                <AgentsPanel
+                  config={config}
+                  api={api}
+                  onSavedConfig={onSavedConfig}
+                  onSaveConfig={onSaveConfig}
+                  onImportExecutor={onImportExecutor}
+                  onEditingChange={onEditingChange}
+                />
+              </TabPane>
+              <TabPane tab="项目识别" itemKey="agents/gateway">
+                <GatewayPanel config={config} onSaveConfig={onSaveConfig} onEditingChange={onEditingChange} />
+              </TabPane>
+            </Tabs>
+          </div>
         )}
         {active === "logs" && <LogsPanel api={api} />}
-        {active === "advanced" && (
+        {active === "json" && (
           <AdvancedPanel
             config={config}
-            api={api}
             onSaveConfig={onSaveConfig}
-            onRestartRequired={onRestartRequired}
-            windowsUpdate={windowsUpdate}
-            versionProgress={versionProgress}
-            toast={toast}
             onEditingChange={onEditingChange}
           />
         )}

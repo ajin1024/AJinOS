@@ -317,6 +317,23 @@
     align-items: center;
     gap: 5px;
   }
+  .source-capabilities {
+    display: grid;
+    gap: 4px;
+    margin-block: 2px;
+  }
+  .source-capabilities small {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 6px;
+    justify-content: space-between;
+  }
+  .source-capabilities small > :last-child {
+    color: var(--ui-muted);
+  }
+  .source-capabilities small > [data-online="true"] {
+    color: var(--ui-success);
+  }
   .source-card .dot {
     width: 5px;
     height: 5px;
