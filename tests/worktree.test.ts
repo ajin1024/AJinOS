@@ -66,11 +66,31 @@ test("rules and job schema accept optional workspace values and reject unknown o
     (error: Error) => error instanceof RulesError && /规则「意见」.*workspace/.test(error.message),
   );
 
+  const withDelivery = baseRules();
+  withDelivery.rules[0].workspace = "worktree";
+  withDelivery.rules[0].delivery = "pr";
+  assert.equal(parseRules(JSON.stringify(withDelivery), Date.now(), "UTC").rules[0].delivery, "pr");
+
+  const badDelivery = baseRules();
+  badDelivery.rules[0].workspace = "worktree";
+  badDelivery.rules[0].delivery = "auto";
+  assert.throws(
+    () => parseRules(JSON.stringify(badDelivery), Date.now(), "UTC"),
+    (error: Error) => error instanceof RulesError && /规则「意见」.*delivery/.test(error.message),
+  );
+
+  const sharedDelivery = baseRules();
+  sharedDelivery.rules[0].delivery = "pr";
+  assert.throws(
+    () => parseRules(JSON.stringify(sharedDelivery), Date.now(), "UTC"),
+    (error: Error) => error instanceof RulesError && /delivery.*worktree/.test(error.message),
+  );
+
   const wireJob = {
     run: 1,
     token: "tok",
     attempt: 1,
-    rule: { name: "意见", cwd: "/tmp/repo", workspace: "worktree" },
+    rule: { name: "意见", cwd: "/tmp/repo", workspace: "worktree", delivery: "pr" },
     agent: { id: "a1", name: "甲", use: "command", access: "edit", command: ["echo"] },
     session: null,
     askFirst: [],
@@ -78,6 +98,7 @@ test("rules and job schema accept optional workspace values and reject unknown o
   };
   assert.deepEqual(checkSchema("job", wireJob), []);
   assert.ok(checkSchema("job", { ...wireJob, rule: { ...wireJob.rule, workspace: "clone" } }).length > 0);
+  assert.ok(checkSchema("job", { ...wireJob, rule: { ...wireJob.rule, delivery: "auto" } }).length > 0);
 });
 
 test("prepareWorktree isolates each ticket from dirty main, reuses across rounds, and separates tickets", () => {
@@ -248,7 +269,29 @@ test("promptFor names the worktree path and branch without taking event text", (
   assert.match(text, /\/tmp\/wt\/T-000180/);
   assert.match(text, /autoloop\/T-000180/);
   assert.match(text, /D:\/repo/);
+  assert.match(text, /不要自行推送/);
   assert.ok(!text.includes("../../escape"));
+});
+
+test("promptFor hands delivery to the worker when the rule asks for it", () => {
+  const text = promptFor(
+    {
+      run: 9,
+      token: "t",
+      attempt: 1,
+      session: null,
+      askFirst: [],
+      ticket: { id: 180, number: "T-000180", round: 1 },
+      rule: { name: "处理 Issue", cwd: "D:/repo", workspace: "worktree", delivery: "pr", prompt: "修好它" },
+      agent: { id: "a", name: "甲", use: "command", access: "edit" },
+      context: { events: [], answers: [], timers: [], waiting: [], open: [], decided: [] },
+    } as any,
+    "/tmp/ctx.json",
+    { root: "/tmp/wt/T-000180", cwd: "/tmp/wt/T-000180", branch: "autoloop/T-000180", mainDir: "D:/repo" },
+  );
+  assert.match(text, /接单程序/);
+  assert.match(text, /交付/);
+  assert.ok(!text.includes("不要自行推送"));
 });
 
 test("worker runs worktree jobs in isolated ticket directories and reuses them on later rounds", async () => {

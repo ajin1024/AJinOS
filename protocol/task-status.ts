@@ -1,4 +1,6 @@
 // Process outcomes are historical facts; business status also needs acceptance evidence and outstanding work.
+import type { Delivery } from "./delivery.ts";
+
 /** One step of a rule's flow as an executor reported it. */
 export type TaskStep = { name: string; verdict: "passed" | "failed" | "unverified"; evidence: string };
 /** One step a rule requires; a missing `required` means it is required. */
@@ -92,11 +94,12 @@ export const taskStatusNames = {
   blocked: "受阻",
   needs_followup: "待继续处理",
   needs_review: "待核实",
+  pending_merge: "待合并",
   ready_for_acceptance: "待验收",
   cancelled: "已停止",
 };
 export type TaskStatus = keyof typeof taskStatusNames;
-type Round = { id: number; state: string; attempts?: number; task?: TaskReport | null };
+type Round = { id: number; state: string; attempts?: number; task?: TaskReport | null; delivery?: Delivery | null };
 type Card = { state: string; kind: string; fyi?: boolean | number };
 export function taskStatusOf({
   runs,
@@ -148,6 +151,24 @@ export function taskStatusOf({
     return result("ready_for_acceptance", "已记录无需处理的核实依据，等待本人确认关闭", false, "unnecessary");
   if (missing.length)
     return result("needs_followup", `流程还有必做步骤没有通过：${missing.join("、")}；不能进入验收`, false, null);
+  // Delivery is measured by the worker, not claimed by the agent: work that is not committed or not in the base cannot
+  // be accepted as done, even when the report says completed. The newest delivery that says anything wins, so a later
+  // round that merged clears an earlier pending one.
+  const delivery = [...terminal]
+    .sort((a, b) => a.id - b.id)
+    .map((run) => run.delivery)
+    .filter((item): item is Delivery => !!item)
+    .reverse()
+    .find((item) => item.state !== "clean");
+  if (delivery?.state === "uncommitted") {
+    return result("needs_followup", `改动还没有提交到分支 ${delivery.branch}，不能算完成`, false, null);
+  }
+  if (delivery?.state === "failed") {
+    return result("needs_followup", `交付失败：${delivery.error || "推送或合并没有成功"}`, false, null);
+  }
+  if (delivery?.state === "unmerged") {
+    return result("pending_merge", `改动在分支 ${delivery.branch}，还没有合入 ${delivery.base}`, false, null);
+  }
   return result(
     "ready_for_acceptance",
     "执行者已报告逐项核实通过，等待本人验收；这不等于任务已关闭",

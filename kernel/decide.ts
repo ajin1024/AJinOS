@@ -9,6 +9,7 @@ import {
   agentsOf,
   cardView,
   configuration,
+  deliveryOf,
   eventsOf,
   flowOf,
   jobOf,
@@ -502,6 +503,8 @@ function applyReceipt(draft: Draft, run: Row, result: Result) {
   const rejected: Rejected[] = [];
   put(draft, "runs", id, { state: result.outcome, finished_at: draft.at, summary, error: null, cancel_at: null });
   if (result.task) put(draft, "runs", id, { task: result.task });
+  // Measured by the worker from the ticket's own branch, so a completion claim cannot talk past an unmerged change.
+  if (result.delivery) put(draft, "runs", id, { delivery: result.delivery });
   closeOpen(draft, (key) => key === `run:${id}:failing`, "后来跑成了");
   closeOpen(draft, (key) => key === `run:${id}:unknown`, "结果回来了");
   const eventIds = eventsOf(draft.view, id).map((event) => event.id);
@@ -775,7 +778,13 @@ function ticketStatusIn(draft: Draft, ticket: Row) {
   const runs = ticketRuns(draft.view, ticket);
   const status = ticketStatusOf({
     ticket: ticket as any,
-    runs: runs.map((run) => ({ id: run.id, state: run.state, attempts: run.attempts, task: taskOf(run) })),
+    runs: runs.map((run) => ({
+      id: run.id,
+      state: run.state,
+      attempts: run.attempts,
+      task: taskOf(run),
+      delivery: deliveryOf(run),
+    })),
     cards: ticketCards(draft.view, ticket) as any,
     timers: ticketTimers(draft.view, ticket),
     flow: flowOf(draft.view, ticket.rule, runs.at(-1)?.rules_version),
@@ -823,12 +832,19 @@ function closeTicket(draft: Draft, id: number, by: string, given: Row) {
     const problem = ticketProblem(draft, ticket);
     if (problem) throw new Conflict(problem);
     const { status } = ticketStatusIn(draft, ticket);
-    if (status.status !== "ready_for_acceptance") throw new Conflict(`工单还不能关闭：${status.reason}`);
-    if (outcome === "completed" && status.resolution !== "completed") {
-      throw new Conflict("没有逐项通过的验收依据，不能按已完成关闭");
+    // Work that only sits on a ticket branch is not done. The owner may still close it on purpose, but must say so:
+    // the reason is the record of choosing to keep an unmerged branch instead of delivering it.
+    const keepBranch = status.status === "pending_merge" && outcome === "completed" && reason !== "";
+    if (status.status !== "ready_for_acceptance" && !keepBranch) {
+      throw new Conflict(`工单还不能关闭：${status.reason}`);
     }
-    if (outcome === "unnecessary" && status.resolution !== "unnecessary") {
-      throw new Conflict("执行者没有报告无需处理，不能按无需处理关闭");
+    if (!keepBranch) {
+      if (outcome === "completed" && status.resolution !== "completed") {
+        throw new Conflict("没有逐项通过的验收依据，不能按已完成关闭");
+      }
+      if (outcome === "unnecessary" && status.resolution !== "unnecessary") {
+        throw new Conflict("执行者没有报告无需处理，不能按无需处理关闭");
+      }
     }
   }
   for (const card of ticketCards(draft.view, ticket)) closeCard(draft, card, `工单 ${ticketNumber(id)} 已关闭`, by);

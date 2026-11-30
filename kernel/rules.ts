@@ -1,5 +1,6 @@
 // What the kernel reads in rules: their shape and which events a rule takes. The rules file is checked before it gets
 // here, in protocol/rules.ts.
+import type { DeliveryPolicy } from "../protocol/delivery.ts";
 import type { FlowStep } from "../protocol/task-status.ts";
 export type Access = "read" | "edit" | "full";
 export type Workspace = "shared" | "worktree";
@@ -28,6 +29,7 @@ type RuleOptions = RuleWords & {
   flow?: FlowStep[];
   access?: Access;
   workspace?: Workspace;
+  delivery?: DeliveryPolicy;
   model?: string;
   effort?: string;
   speed?: string;

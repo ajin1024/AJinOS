@@ -26,6 +26,7 @@ export const workflowStatuses = {
   closed: "已关闭",
   needs_review: "结果待核实",
   needs_followup: "待继续处理",
+  pending_merge: "待合并",
 };
 export const taskOutcomes = { completed: "已完成", cancelled: "已取消", unnecessary: "无需处理" };
 const live = (r) => ["queued", "claimed", "unknown"].includes(r.state);
@@ -112,6 +113,11 @@ export function workflowFor(task, saved = null) {
         assessment.resolution === "unnecessary"
           ? "已给出无需处理的核实依据，请确认后关闭。"
           : "AI 已提交目标检查记录，请验收实际结果。";
+    } else if (assessment.status === "pending_merge") {
+      stage = "execution";
+      status = "pending_merge";
+      actor = "你";
+      reason = assessment.reason || "改动还没合入主线。";
     } else status = ["needs_followup", "blocked"].includes(assessment.status) ? assessment.status : "needs_review";
   }
   if (fresh && saved.mode) {

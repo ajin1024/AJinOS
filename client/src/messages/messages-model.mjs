@@ -102,6 +102,7 @@ function statusOfWorkflow(workflow) {
       return "needs_acceptance";
     case "blocked":
     case "needs_followup":
+    case "pending_merge":
     case "paused":
       return "blocked";
     case "closed":

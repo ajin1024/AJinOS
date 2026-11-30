@@ -29,6 +29,7 @@ import { adapterFor, type Adapter, type Reading, type Turn, type Usage } from ".
 import { flowProblem, promptFor, readMessage, repairPrompt, resultFrom } from "./contract.ts";
 import { loadUsage, saveUsage, usageDelta } from "./usage.ts";
 import { archiveConversation } from "./conversation.ts";
+import { deliverRound } from "./delivery.ts";
 import { prepareWorktree, type PreparedWorktree } from "./worktree.ts";
 
 const RUNS = path.join(HOME, "worker", "runs");
@@ -328,8 +329,27 @@ export function createWorker({
   }
 
   function endWith(entry: Entry, result: Result) {
-    entry.result = result;
+    entry.result = withDelivery(entry, result);
     save(entry);
+  }
+
+  /** Measures the ticket branch with every result, and acts only for a round whose work is actually finished: a failed,
+   * cancelled or still-incomplete round is measured but never pushed or merged. */
+  function withDelivery(entry: Entry, result: Result): Result {
+    const policy = entry.job.rule.delivery;
+    if (!policy || !entry.worktree) return result;
+    const finished = ["done", "nothing"].includes(result.outcome);
+    const completed = result.task ? result.task.state === "completed" : finished;
+    const act = finished && completed && (policy !== "merge" || result.task?.state === "completed");
+    return {
+      ...result,
+      delivery: deliverRound({
+        worktree: entry.worktree,
+        policy,
+        act,
+        ticket: entry.job.ticket?.number,
+      }),
+    };
   }
 
   async function start(job: Job) {

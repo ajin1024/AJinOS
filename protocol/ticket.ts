@@ -1,5 +1,6 @@
 // A ticket is one matter from the first event to the owner's closure. Its number stays the same across rounds, and only
 // the owner closes it: a run reporting done or the hub seeing no work left is acceptance-ready, never closed by itself.
+import type { Delivery } from "./delivery.ts";
 import { taskStatusNames, taskStatusOf, type FlowStep, type TaskReport, type TaskStatus } from "./task-status.ts";
 
 /** The stored ticket row: one matter's number, where it is, and how the owner closed it. */
@@ -29,7 +30,7 @@ export const ticketStatusNames: Record<TicketStatus, string> = { ...taskStatusNa
 /** The number people say and write: stable for the life of the ticket, six digits wide. */
 export const ticketNumber = (id: number) => `T-${String(id).padStart(6, "0")}`;
 
-type Round = { id: number; state: string; attempts?: number; task?: TaskReport | null };
+type Round = { id: number; state: string; attempts?: number; task?: TaskReport | null; delivery?: Delivery | null };
 type Card = { state: string; kind: string; fyi?: boolean | number };
 
 /** What a ticket is doing now. A closed ticket says how it ended; an open one inherits the work's status and adds the
