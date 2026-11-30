@@ -1,4 +1,5 @@
 // Prevent multi-step Chief plans from failing to dispatch in order, losing upstream handoff, or bypassing draft confirmation.
+// Studio can serve requests before its first Hub snapshot has arrived.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -60,6 +61,13 @@ test("Studio Chief API answers global brief and executes a 2-step cross-project 
       });
       return { status: res.status, data: await res.json() };
     };
+    const readyBy = Date.now() + 12000;
+    let snapshot = await req("/state");
+    while (!snapshot.data.connected && Date.now() < readyBy) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      snapshot = await req("/state");
+    }
+    assert.equal(snapshot.data.connected, true, snapshot.data.connectionError);
 
     // Zero-token brief + AI ask
     const brief = await req("/chief/brief");
