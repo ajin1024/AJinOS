@@ -70,7 +70,7 @@ npm run setup:desktop
 
 ## 桌面更新与回滚
 
-带更新源的 Windows 安装版启动后会检查 GitHub Release，此后每 30 分钟检查一次。发现更高的稳定版后，顶部显示「发现新版本」。客户端通过已登录的 GitHub CLI 下载安装包，校验大小和 SHA-256，等表单和自管 Hub 空闲后静默安装并重新打开。更新沿用原数据目录。首次启用需要覆盖安装带更新源的版本，并在本机登录有该仓库读取权限的 GitHub CLI。安装包只记录更新仓库名，凭据由本机 GitHub CLI 管理。
+带更新源的 Windows 安装版启动后会检查 GitHub Release，此后每 30 分钟检查一次。发现更高的稳定版后，顶部显示「发现新版本」。客户端通过已登录的 GitHub CLI 下载安装包，校验大小和 SHA-256，等表单和自管 Hub 空闲后静默安装并重新打开；下载完成后也可以在版本面板点「立即更新并重启」马上安装，同样的空闲检查仍会拦住正在运行的任务或未保存的表单。更新沿用原数据目录。首次启用需要覆盖安装带更新源的版本，并在本机登录有该仓库读取权限的 GitHub CLI。安装包只记录更新仓库名，凭据由本机 GitHub CLI 管理。
 
 构建带更新源的版本时运行 `npm run package:windows -- --update-repo owner/repo`。产物为 `dist/autoupdate/AJinOS-Setup-x64.exe`。在检查通过的干净发布标签上构建，再将该 EXE 作为同一标签的稳定 GitHub Release 附件上传。Windows 安装版可通过覆盖安装指定版本修复。下面的 Git 更新与回滚适用于源码版。
 
