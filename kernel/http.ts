@@ -4,7 +4,7 @@ import { whose, type Environment } from "./credentials.ts";
 import { AuthError, Conflict, InputError, NotFound } from "./errors.ts";
 import type { Row, View } from "./evolve.ts";
 import { agentsOf, cancels, cardView, configuration, eventOutcome, ticketView, ticketsOf } from "./query.ts";
-import { isAsk } from "../protocol/validate.ts";
+import { DELIVERY_REF, isAsk } from "../protocol/validate.ts";
 
 export type Services = {
   now(): number;
@@ -318,6 +318,26 @@ async function route(call: Call): Promise<Response> {
   }
   if (method === "POST" && action === "result") return json(act(call, "finish", runId, token, await readJson(request)));
   if (method === "GET" && path === "/v1/cards/next") return nextCard(call);
+  if (method === "GET" && path === "/v1/cards/delivery") {
+    requireKey(call, "owner");
+    const channel = call.url.searchParams.get("channel");
+    const ref = call.url.searchParams.get("ref");
+    if (!channel || !ref || [...ref].length > DELIVERY_REF) throw new InputError("请提供通道和有效的送达消息编号");
+    const matches = call.view.select("deliveries", { channel, ref }, 2);
+    if (matches.length > 1) throw new Conflict("这条消息对应多张卡片");
+    const card = matches.length ? call.view.get("cards", matches[0].card_id) : null;
+    return json({
+      card: card
+        ? {
+            id: card.id,
+            result: card.kind === "notice" && Boolean(card.fyi),
+            ticket: card.ticket,
+            rule: card.rule,
+            lane: card.lane,
+          }
+        : null,
+    });
+  }
   const closeFromCard = /^\/v1\/cards\/([1-9][0-9]*)\/close-ticket$/.exec(path);
   if (method === "POST" && closeFromCard) return closeTicketFromCard(call, Number(closeFromCard[1]));
   const card = /^\/v1\/cards\/([1-9][0-9]*)\/(delivered|failed|answer|resolve)$/.exec(path);

@@ -5,7 +5,7 @@ import { agentOptionsOf, parseList } from "../studio-helpers.mjs";
 
 const required = (message) => [{ required: true, whitespace: true, message }];
 
-export function ConnectionSheet({ editor, config, onSaveConfig, onClose }) {
+function ConnectionSheet({ editor, config, onSaveConfig, onClose }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const kind = editor?.kind;
@@ -176,6 +176,7 @@ function IntegrationSheet({ project, config, onSaveProject, onClose }) {
 }
 
 export function ConnectionsPanel({
+  onBack,
   config,
   state,
   api,
@@ -235,9 +236,10 @@ export function ConnectionsPanel({
     <div className="sc-container">
       <header className="sc-header">
         <div>
-          <h1>来源与通知</h1>
+          <h1>高级配置</h1>
           <p>管理事件来源、通知通道定义以及仅接收消息的接入配置。</p>
         </div>
+        <Button onClick={onBack}>返回消息渠道</Button>
       </header>
 
       <div className="sc-grid-2">

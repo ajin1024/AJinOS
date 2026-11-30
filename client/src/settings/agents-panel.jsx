@@ -96,7 +96,6 @@ export function AgentsPanel({ config, api, onSavedConfig, onSaveConfig, onImport
   return (
     <div className="sc-container">
       <header className="sc-header">
-        <h1>执行器</h1>
         <Button theme="solid" icon={<IconPlus aria-hidden="true" />} onClick={() => open()}>
           新建执行器
         </Button>

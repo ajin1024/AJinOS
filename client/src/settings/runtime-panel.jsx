@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from "react";
-import { Banner, Button, Input, InputNumber, Modal, Tag, TextArea } from "@douyinfe/semi-ui";
-import { IconPause, IconPlay, IconRefresh } from "@douyinfe/semi-icons";
+import { Banner, Button, Input, InputNumber, Modal, Switch, TextArea } from "@douyinfe/semi-ui";
 import { parseList } from "../studio-helpers.mjs";
 
-export function RuntimePanel({ themeMode, selectTheme, config, snapshot, api, toast, onSaveConfig, onEngineControl, onEditingChange }) {
+export function RuntimePanel({ config, snapshot, api, toast, onSaveConfig, onEditingChange, developerMode, onDeveloperModeChange }) {
   const initialTz = config.rules?.timezone || "Asia/Shanghai";
   const initialCapacity = config.runtime?.capacity ?? 2;
   const initialAutoAccept = config.runtime?.autoAcceptMinutes ?? 0;
@@ -15,8 +14,6 @@ export function RuntimePanel({ themeMode, selectTheme, config, snapshot, api, to
   const [askFirst, setAskFirst] = useState(initialAskFirst);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [engineConfirm, setEngineConfirm] = useState(null);
-  const [engineBusy, setEngineBusy] = useState(false);
   const [resetModal, setResetModal] = useState(false);
   const [keepProjects, setKeepProjects] = useState(true);
   const [resetBusy, setResetBusy] = useState(false);
@@ -32,22 +29,6 @@ export function RuntimePanel({ themeMode, selectTheme, config, snapshot, api, to
     return () => onEditingChange?.(false);
   }, [dirty, onEditingChange]);
 
-  const engineControlled = snapshot.managed && (!snapshot.connected || snapshot.enginePid);
-  const engineStatus = snapshot.engineStopped
-    ? "已停止"
-    : snapshot.connected
-      ? "已连接"
-      : snapshot.managed
-        ? "未启动"
-        : "未连接";
-  const engineCopy = snapshot.engineStopped
-    ? "已停止，启动后可接收和派发任务"
-    : snapshot.connected
-      ? "已连接，正在同步并可派发任务"
-      : snapshot.managed
-        ? "尚未启动，点击「启动引擎」后开始接收任务"
-        : "暂未连接外部引擎";
-
   async function saveGlobal() {
     setSaving(true);
     setError("");
@@ -62,18 +43,6 @@ export function RuntimePanel({ themeMode, selectTheme, config, snapshot, api, to
       setError(e.message);
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function runEngine(operation) {
-    setEngineBusy(true);
-    try {
-      await onEngineControl(operation);
-      setEngineConfirm(null);
-    } catch (e) {
-      toast(e.message || "引擎操作失败，请重试。", true);
-    } finally {
-      setEngineBusy(false);
     }
   }
 
@@ -94,83 +63,18 @@ export function RuntimePanel({ themeMode, selectTheme, config, snapshot, api, to
   return (
     <div className="sc-container sc-runtime">
       <header className="sc-header">
-        <div>
-          <h1>运行环境与引擎</h1>
-          <p>管理本机自管引擎启停、并发容量、规则时区与默认询问事项。</p>
-        </div>
+        <h1>系统配置</h1>
       </header>
 
-      <section className="sc-card">
-        <div className="sc-card-head">
-          <div>
-            <h2>{engineControlled ? "Studio 自管引擎" : "外部引擎"}</h2>
-            <p className="sc-muted">{engineCopy}</p>
-          </div>
-          <div className="runtime-engine-actions">
-          <Tag
-            color={snapshot.connected ? "green" : snapshot.engineStopped ? "grey" : "red"}
-            shape="circle"
-          >
-            {engineStatus}
-          </Tag>
-            {engineControlled && (
-          <div className="sc-header-actions">
-            {snapshot.enginePid ? (
-              <>
-                <Button type="tertiary" icon={<IconPause aria-hidden="true" />} disabled={engineBusy} onClick={() => setEngineConfirm("stop")}>
-                  停止引擎
-                </Button>
-                <Button icon={<IconRefresh aria-hidden="true" />} disabled={engineBusy} onClick={() => setEngineConfirm("restart")}>
-                  重启引擎
-                </Button>
-              </>
-            ) : (
-              <Button theme="solid" icon={<IconPlay aria-hidden="true" />} loading={engineBusy} onClick={() => runEngine("start")}>
-                启动引擎
-              </Button>
-            )}
-          </div>
-        )}
-          </div>
-        </div>
-
-        <div className="runtime-theme-row"><strong>外观主题</strong>
-          <div role="radiogroup" aria-label="外观主题" className="studio-theme-pills">
-            {[["system", "跟随系统"], ["light", "瓷白蓝紫"], ["dark", "深蓝灰"]].map(([mode, label]) =>
-              <button type="button" key={mode} role="radio" aria-checked={themeMode === mode} className={"studio-theme-pill " + (themeMode === mode ? "active" : "")} onClick={() => selectTheme(mode)}>{label}</button>
-            )}
-          </div>
-        </div>
-        <dl className="sc-kv-grid">
-          <div>
-            <dt>引擎进程</dt>
-            <dd>{snapshot.enginePid ?? "外部或未启动"}</dd>
-          </div>
-          <div>
-            <dt>中台地址</dt>
-            <dd>
-              <code>{snapshot.hub || "—"}</code>
-            </dd>
-          </div>
-          <div>
-            <dt>数据目录</dt>
-            <dd>
-              <code>{snapshot.home || "—"}</code>
-            </dd>
-          </div>
-        </dl>
-
-        {snapshot.restartRequired && (
-          <Banner type="warning" description="部分配置（如并发容量或通道连接）将在重启自管引擎后生效。" closeIcon={null} />
-        )}
-
-      </section>
+      {snapshot.restartRequired && (
+        <Banner type="warning" description="部分配置将在重启引擎后生效。点击左侧引擎图标可重启自管引擎。" closeIcon={null} />
+      )}
 
       <section className="sc-card">
         <div className="sc-card-head">
           <div>
             <h2>全局运行参数</h2>
-            <p className="sc-muted">规则时区和先询问事项热更新；Worker 容量修改后需重启自管引擎生效。</p>
+            <p className="sc-muted">规则时区和先询问事项保存后生效。修改并发容量后，请重启自管引擎。</p>
           </div>
           <div className="sc-header-actions">
             {dirty && (
@@ -254,9 +158,41 @@ export function RuntimePanel({ themeMode, selectTheme, config, snapshot, api, to
       <section className="sc-card">
         <div className="sc-card-head">
           <div>
-            <h2>手动初始化（清理历史脏数据）</h2>
+            <h2 id="developer-mode-label">开发者模式</h2>
+            <p className="sc-muted">显示「引擎日志」和「高级 JSON」，并可在待处理的配置建议中查看原始差异。</p>
+          </div>
+          <Switch checked={developerMode} onChange={onDeveloperModeChange} aria-labelledby="developer-mode-label" />
+        </div>
+      </section>
+
+      <section className="sc-card">
+        <h2>本机信息</h2>
+        <dl className="sc-kv-grid">
+          <div>
+            <dt>引擎进程</dt>
+            <dd>{snapshot.enginePid ?? "外部或未启动"}</dd>
+          </div>
+          <div>
+            <dt>中台地址</dt>
+            <dd>
+              <code>{snapshot.hub || "—"}</code>
+            </dd>
+          </div>
+          <div>
+            <dt>数据目录</dt>
+            <dd>
+              <code>{snapshot.home || "—"}</code>
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <section className="sc-card">
+        <div className="sc-card-head">
+          <div>
+            <h2>数据维护</h2>
             <p className="sc-muted">
-              仅在你手动点击并确认后执行，绝不自动触发。执行前会自动备份当前配置与数据库到 backup-reset-* 目录。
+              重新初始化会清理历史数据。确认后，系统会先备份当前配置和数据库。
             </p>
           </div>
           <Button type="danger" onClick={() => setResetModal(true)}>
@@ -287,23 +223,6 @@ export function RuntimePanel({ themeMode, selectTheme, config, snapshot, api, to
           />
           <span>保留已登记的项目与执行器（仅清理历史脏数据）</span>
         </label>
-      </Modal>
-
-      <Modal
-        title={engineConfirm === "stop" ? "停止引擎" : "重启引擎"}
-        visible={!!engineConfirm}
-        onOk={() => runEngine(engineConfirm)}
-        onCancel={() => !engineBusy && setEngineConfirm(null)}
-        okText={engineConfirm === "stop" ? "停止引擎" : "重启引擎"}
-        cancelText="取消"
-        okType={engineConfirm === "stop" ? "danger" : "primary"}
-        confirmLoading={engineBusy}
-      >
-        <p className="sc-muted">
-          {engineConfirm === "stop"
-            ? "停止期间暂停接收、派发任务。已在运行的 Agent 会继续执行，重新启动引擎后接回结果。"
-            : "引擎会短暂断开。已在运行的 Agent 会继续执行，重启后接回结果。"}
-        </p>
       </Modal>
     </div>
   );

@@ -220,11 +220,11 @@ export function SuperAgentFlow({
   const base = [
     ...model.sources
       .filter(({ enabled }) => enabled)
-      .map(({ id }) => ({
+      .flatMap(({ id }) => (id === "feishu" ? model.feishuRoutes : ["hub"]).map((to) => ({
         from: id,
-        to: id === "feishu" ? "router" : "hub",
-        tone: id === "feishu" ? "router" : "direct",
-      })),
+        to,
+        tone: to === "router" ? "router" : "direct",
+      }))),
     { from: "router", to: "hub", tone: "router" },
     ...model.projects.flatMap(({ id, worker }) => [
       { from: "hub", to: `project:${id}`, tone: "router" },
@@ -242,8 +242,8 @@ export function SuperAgentFlow({
   const board = (statusFilter = "all") => onNavigate({ view: "tasks", tasksTab: "list", statusFilter });
   const sourceActions = {
     feishu: () => settings("feishu"),
-    github: () => settings("connections"),
-    timer: () => settings("rules"),
+    github: () => settings("feishu/advanced"),
+    timer: () => settings("schedules"),
   };
   const pick = (item) => {
     setTrackOpen(false);
@@ -301,12 +301,18 @@ export function SuperAgentFlow({
                   <Avatar icon={id} tone={id === "timer" ? "amber" : ""} />
                   <span className="node-copy grow">
                     <strong>{title}</strong>
-                    <small className="node-meta">
+                    {id === "feishu" ? (
+                      <span className="source-capabilities">
+                        {Object.values(model.feishu).map(({ title, label, online }) => (
+                          <small key={title}><span>{title}</span><span data-online={online || undefined}>{label}</span></small>
+                        ))}
+                      </span>
+                    ) : <small className="node-meta">
                       <span className={`dot${enabled && model.connected ? " live" : ""}`} />
                       {!enabled ? "未接入" : !model.connected ? "离线快照" : "活跃轮次"}
-                    </small>
+                    </small>}
                   </span>
-                  <span className={`count${active ? "" : " idle"}`}>{active}</span>
+                  <span className={`count${active ? "" : " idle"}`} title="活跃轮次">{active}</span>
                 </button>
               ))}
             </div>

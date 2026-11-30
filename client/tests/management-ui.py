@@ -1,5 +1,5 @@
 # Prevent canvas shortcuts from losing their direct navigation in the three-entry shell,
-# check independent executor imports, and verify direct navigation + gateway preview/persistence.
+# keep event rules and schedules independent, and verify executor imports and gateway persistence under the correct tab.
 import json
 import os
 from pathlib import Path
@@ -51,11 +51,11 @@ def run_test(url):
 
         # Canvas shortcuts navigate directly to pages/sections.
         for node, expected_hash, heading in [
-            ("github", "#settings/connections", "来源与通知"),
+            ("github", "#settings/feishu/advanced", "高级配置"),
             ("project:ajinos", "#settings/projects/ajinos", None),
             ("workers", "#settings/agents", "执行器"),
-            ("hub", "#settings/runtime", "运行环境与引擎"),
-            ("timer", "#settings/rules", "规则与定时"),
+            ("hub", "#settings/runtime", "系统配置"),
+            ("timer", "#settings/schedules", "定时任务"),
         ]:
             page.locator('#nav [data-view="tasks"]').click()
             page.get_by_role("button", name="流转概览").click()
@@ -69,6 +69,49 @@ def run_test(url):
                 expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
             else:
                 expect(page.locator(".ps-page-host")).to_be_visible()
+
+        if not target_url:
+            config = page.request.get(url + "/api/config").json()["value"]
+            for section, kind, name in [
+                ("schedules", "定时任务", "每周核对"),
+                ("rules", "规则", "订单变更通知"),
+            ]:
+                page.locator(f'[data-settings-section="{section}"]').click()
+                page.get_by_role("button", name="添加" + kind, exact=True).click()
+                sheet = page.locator(".semi-sidesheet")
+                expect(sheet.get_by_text("触发方式", exact=True)).to_have_count(0)
+                if section == "schedules":
+                    expect(sheet.get_by_text("事件来源", exact=True)).to_have_count(0)
+                    sheet.locator('input[name="cron"]').fill("0 8 * * 1")
+                else:
+                    expect(sheet.locator('input[name="cron"]')).to_have_count(0)
+                    sheet.locator('input[name="types"]').fill("order.changed")
+                sheet.locator('input[name="name"]').fill(name)
+                sheet.locator('input[name="cwd"]').fill(config["projects"][0]["cwd"])
+                sheet.locator('textarea[name="prompt"]').fill("核对本轮资料")
+                with page.expect_response(lambda res: res.url.endswith("/api/config") and res.request.method == "PUT") as response:
+                    sheet.get_by_role("button", name="保存" + kind, exact=True).click()
+                assert response.value.ok, response.value.text()
+                expect(sheet).not_to_be_visible()
+                expect(page.get_by_role("heading", name=name, exact=True)).to_be_visible()
+                saved = next(r for r in writes[-1]["value"]["rules"]["rules"] if r["name"] == name)
+                assert saved["when"] == ({"cron": "0 8 * * 1"} if section == "schedules" else {"source": "local", "types": ["order.changed"]})
+            expect(page.get_by_role("heading", name="每周核对", exact=True)).to_have_count(0)
+            page.locator('[data-settings-section="schedules"]').click()
+            expect(page.get_by_role("heading", name="订单变更通知", exact=True)).to_have_count(0)
+            expect(page.get_by_role("heading", name="每周核对", exact=True)).to_be_visible()
+
+        page.locator('[data-settings-section="feishu"]').click()
+        expect(page.get_by_role("heading", name="消息渠道", exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name="添加通道")).to_have_count(0)
+        page.get_by_role("button", name="高级配置", exact=True).click()
+        expect(page.locator('[data-settings-section="feishu"]')).to_have_attribute("aria-current", "page")
+        page.get_by_role("button", name="添加来源", exact=True).click()
+        expect(page.get_by_label("Webhook 适配器（可选）")).to_be_visible()
+        page.get_by_role("button", name="取消", exact=True).click()
+        expect(page.get_by_role("button", name="添加通道")).to_be_visible()
+        page.get_by_role("button", name="返回消息渠道").click()
+        expect(page.get_by_role("region", name="桌面端消息接收器")).to_be_visible()
 
         # Verify saved executor parameters, node reuse, and copy on a narrow screen.
         page.locator('[data-settings-section="agents"]').click()
@@ -124,22 +167,33 @@ def run_test(url):
 
         # Verify gateway preview & save.
         page.locator('#nav [data-view="settings"]').click()
-        page.locator('[data-settings-section="gateway"]').click()
+        agents = page.locator('[data-settings-section="agents"]')
+        agents.click()
+        executor_tab = page.get_by_role("tab", name="执行配置", exact=True)
+        gateway_tab = page.get_by_role("tab", name="项目识别", exact=True)
+        expect(executor_tab).to_have_attribute("aria-selected", "true")
+        gateway_tab.click()
+        expect(page).to_have_url(re.compile(r"#settings/agents/gateway$"))
+        expect(agents).to_have_attribute("aria-current", "page")
+        expect(gateway_tab).to_have_attribute("aria-selected", "true")
         page.locator('textarea[name="blockedTerms"]').fill("删除生产数据\nDROP TABLE")
         page.locator('textarea[name="probe"]').fill("please drop table orders")
         expect(page.locator("#gateway-probe-result")).to_contain_text("会拦截")
-        page.get_by_role("button", name="保存网关规则", exact=True).click()
+        page.get_by_role("button", name="保存设置", exact=True).click()
         assert writes[-1]["value"]["gateway"]["blockedTerms"] == ["删除生产数据", "DROP TABLE"]
 
         # Verify responsive layout across all settings sections and projects.
         for width in (1280, 640, 390):
             page.set_viewport_size({"width": width, "height": 800})
-            for section in ("rules", "connections", "runtime", "agents", "gateway", "advanced"):
+            for section in ("rules", "schedules", "feishu", "runtime", "agents"):
                 if width < 960:
-                    page.get_by_role("button", name="能力与沙箱导航", exact=True).click()
+                    page.get_by_role("button", name="管理中心导航", exact=True).click()
                 page.locator(f'[data-settings-section="{section}"]').click()
-                expect(page.get_by_role("region", name="能力与沙箱内容")).to_be_visible()
+                expect(page.get_by_role("region", name="管理中心内容")).to_be_visible()
                 assert page.locator("#main").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+            gateway_tab.click()
+            expect(page.get_by_label("识别执行器")).to_be_visible()
+            assert page.locator("#main").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
             page.locator('#nav [data-view="settings"]').click()
             expect(page.locator(".ps-page-host")).to_be_visible()
             assert page.locator("#main").evaluate("el => el.scrollWidth <= el.clientWidth + 1")

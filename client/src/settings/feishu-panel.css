@@ -39,11 +39,6 @@
   font-size: 28px;
 }
 
-.channels-heading p {
-  margin-top: 8px;
-  font-size: 14px;
-}
-
 .channels-card {
   padding: 0 18px;
   gap: 0;
@@ -135,6 +130,69 @@
 
 .channels-purpose > .semi-icon {
   color: var(--ui-secondary);
+}
+
+.channels-capability {
+  border-top: 1px solid var(--ui-line);
+  padding-block: 15px;
+}
+
+.channels-capability-head {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.channels-capability-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--ui-soft);
+  color: var(--ui-accent-ink);
+}
+
+.channels-capability-copy {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.channels-capability-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.channels-capability-title h3 {
+  margin: 0;
+  color: var(--ui-text);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.channels-capability-copy p {
+  margin: 3px 0 0;
+  color: var(--ui-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.channels-capability-action {
+  margin: 0 0 0 auto;
+  align-self: center;
+}
+
+.channels-capability > :not(.channels-capability-head) {
+  margin-top: 12px;
+}
+
+.channels-group-settings {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
 }
 
 .channels-row-action {

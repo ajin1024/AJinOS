@@ -17,6 +17,8 @@ description: 配置 Agent 自动化中台：加规则、接新的事件插件、
 
 ## 改规则
 
+本人要纠正下次的项目推荐时，打开 Studio「长期记忆 → 项目识别经验」，选择来源消息、具体业务词和正确项目。相同的一组业务词可以供今后的首条消息识别参考。
+
 在 Studio 的「项目管理」登记工作目录后，系统会自动生成用于识别的画像标签，本人可以添加或删除标签。在「执行器」新建软件、模型、思考强度和速度的组合，再到目标项目的「项目流程」给模型节点选择一套配置。已有话题沿原执行归属续接。网关页面展示实际分类提示词，`gateway.blockedTerms` 只在 Studio 消息入口匹配文本并在识别、派发前拦截。操作与接口见 [Studio 网关说明](../../docs/studio-architecture.md)。
 
 Studio 日夜主题、刷新与桌面发布管理见 [客户端说明](../../client/README.md#桌面更新与回滚)。使用稳定启动器，更新在独立目录构建、验证后重启；空闲才切换，启动失败自动恢复。回滚程序不回滚业务记录；这不是生产发版授权，不因此创建或修改远端标签。
@@ -111,6 +113,8 @@ Claude 主任务要委托 Codex 操作网页时，从 `examples/recipes/browser-
 
 同一个飞书应用的卡片点击只能有一个监听，只在一台电脑上跑。
 
+要让本人给机器人发文字并进入 Studio，在「管理中心 → 消息渠道 → 私聊接收」由本人绑定并启用。结果、失败和提问回到原私聊，引用提问即可答复，无需修改规则的通知策略。见 [Studio 接入步骤](../../client/README.md#飞书私聊接收)。
+
 **只会发文字的（钉钉、企微的群机器人，Slack、Discord 的 Webhook）**：用 `plugins/webhook/channel.ts`，`config.json` 的通道项写 `"use": "webhook"`、`"platform": "dingtalk"` 和 `"url": "已有的 Webhook 地址"`；平台也可选 `wecom`、`slack`、`discord`。别的平台只要收 JSON POST 也能接：不写 `platform`，写 `url` 和带 `{text}` 的 `body`，比如 Telegram 写 `"url": "https://api.telegram.org/bot<机器人令牌>/sendMessage"`、`"body": { "chat_id": "…", "text": "{text}" }`。`rules.json` 里写 `"links": true`，卡片链接本身就能回答；`config.json` 的 `hub.publicUrl` 要配成手机或电脑能打开的地址。
 
 **有按钮的新通道**：在 `~/.agent-autoloop/plugins/<名字>/channel.ts` 写一个，照 `plugins/feishu/channel.ts`：循环领卡片、发或改、报告；收到点击转给 `hub.answer`。协议在 `docs/protocol.md`，用别的语言写也行，只要会发 HTTP。
@@ -190,7 +194,7 @@ Claude 主任务要委托 Codex 操作网页时，从 `examples/recipes/browser-
 
 ## MCP 与密钥撤销
 
-Windows AJinOS 首次初始化只创建同名默认项目。用它读取和校验工作空间设置，并提交配置建议。告知本人在「系统配置 → 高级 JSON 与版本」核对差异并应用。建议提交后报告是否已经应用或需要本人重启引擎。安装包提供项目 MCP 所需的 Node 和程序。见 [AJinOS 第一次体验](../../client/README.md#第一次体验)。
+Windows AJinOS 首次初始化只创建同名默认项目。用它读取和校验工作空间设置，并提交配置建议。告知本人引用已绑定飞书私聊中的差异消息，回复「应用」或「放弃」。桌面端也可从「待我处理」审核。建议提交后报告是否已经应用或需要本人重启引擎。安装包提供项目 MCP 所需的 Node 和程序。见 [AJinOS 第一次体验](../../client/README.md#第一次体验)。
 
 MCP 客户端的启动程序填 `node`，参数为本机引擎绝对路径 `bin/agent-autoloop.ts`、`mcp`，环境里传 `AGENT_AUTOLOOP_HOME`。支持 stdio 2025-11-25 版，使用本机 `config.json` 已有密钥，不把密钥写进客户端参数。工具按已有身份显示；不自动创建权限。
 

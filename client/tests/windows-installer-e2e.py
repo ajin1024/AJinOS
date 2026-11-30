@@ -1,4 +1,4 @@
-# Catch a setup that skips folder or reinstall choices, mishandles data, or cannot run Studio with bundled Node.js.
+# Catch broken Windows installs, hidden window controls, and failures to run Studio with bundled Node.js.
 import ctypes
 import json
 import os
@@ -217,6 +217,12 @@ with tempfile.TemporaryDirectory(prefix="studio-installed-e2e-") as directory:
                     page.wait_for_url(origin + "/", timeout=30000)
                     expect(page.get_by_role("heading", name="工作台", exact=True)).to_be_visible()
                     expect(page).to_have_title("AJinOS")
+                    assert page.evaluate("navigator.windowControlsOverlay.visible"), "Expected integrated window controls"
+                    safe_right = page.evaluate("navigator.windowControlsOverlay.getTitlebarAreaRect().right")
+                    actions = page.locator("#status-capsule").bounding_box()
+                    assert actions["x"] + actions["width"] <= safe_right < page.evaluate("innerWidth")
+                    expect(page.locator(".studio-header")).to_have_css("app-region", "drag")
+                    expect(page.locator(".studio-pending-capsule")).to_have_css("app-region", "no-drag")
 
                     def state():
                         response = page.request.get(origin + "/api/state")
@@ -247,7 +253,7 @@ with tempfile.TemporaryDirectory(prefix="studio-installed-e2e-") as directory:
                     page.keyboard.press("Escape")
 
                     power.click()
-                    stop = page.get_by_role("dialog", name="停止引擎")
+                    stop = page.get_by_role("dialog", name="管理引擎")
                     stop.get_by_role("button", name="停止引擎", exact=True).click()
                     expect(power).to_have_accessible_name("启动引擎")
                     stopped = state()

@@ -644,7 +644,7 @@ export function buildMessageReceipts({ taskWorkflows = [], ...input }) {
   return groupTasks(input).map((task) => ({ ...task, workflow: workflowFor(task, savedWorkflow(task, taskWorkflows)) }));
 }
 
-export function buildMessageInbox({ cards = [], intakes = [], conversations = [], receipts = [] } = {}) {
+export function buildMessageInbox({ cards = [], intakes = [], conversations = [], receipts = [], configProposal = null } = {}) {
   const byCard = new Map();
   for (const conversation of conversations) {
     if (conversation.topic)
@@ -664,7 +664,8 @@ export function buildMessageInbox({ cards = [], intakes = [], conversations = []
     intakes.filter((item) => item && ["needsConfirmation", "needsProject", "failed", "interrupted"].includes(item.state)),
     (item) => item.id,
   );
-  return { approvals, reviews, intakes: unresolved, total: approvals.length + reviews.length + unresolved.length };
+  return { approvals, reviews, intakes: unresolved, configProposal,
+    total: approvals.length + reviews.length + unresolved.length + (configProposal ? 1 : 0) };
 }
 
 /** Count conversations that still need the user, for the main-navigation badge. */

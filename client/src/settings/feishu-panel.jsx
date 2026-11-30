@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Banner, Button, Modal, Select, Switch } from "@douyinfe/semi-ui";
 import {
-  IconComment, IconClose, IconDesktop, IconFeishuLogo, IconPlay, IconPlus, IconSearch, IconTickCircle, IconUser, IconUserGroup,
+  IconBell, IconComment, IconClose, IconDesktop, IconFeishuLogo, IconPlay, IconPlus, IconSearch, IconTickCircle, IconUser, IconUserGroup,
 } from "@douyinfe/semi-icons";
-import { ConnectionSheet } from "./connections-panel.jsx";
 import { NotificationChannelSheet } from "./notification-channel-sheet.jsx";
 import { notificationPlatforms } from "../channel-platforms.mjs";
+import { feishuCapabilities } from "../feishu-status.mjs";
 import channelCss from "./feishu-panel.css";
 
 const DESKTOP_NOTIFY_KEY = "studio-desktop-notify";
@@ -65,12 +65,30 @@ function DesktopReceiver() {
   );
 }
 
-export function FeishuPanel({ api, toast, snapshot, config, onSaveConfig, onSavedConfig, onRestartRequired, onRequestEngineRestart, onEditingChange }) {
+function FeishuCapability({ id, status, icon, description, action, children }) {
+  return (
+    <section className="channels-capability" aria-labelledby={id}>
+      <div className="channels-capability-head">
+        <span className="channels-capability-icon" aria-hidden="true">{icon}</span>
+        <div className="channels-capability-copy">
+          <div className="channels-capability-title">
+            <h3 id={id}>{status.title}</h3>
+            <span className={`channels-badge${status.online ? " is-success" : ""}`}>{status.label}</span>
+          </div>
+          <p>{description}</p>
+        </div>
+        {action && <div className="channels-capability-action">{action}</div>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export function FeishuPanel({ api, toast, snapshot, config, onOpenAdvanced, onSavedConfig, onRestartRequired, onRequestEngineRestart, onEditingChange }) {
   const [settings, setSettings] = useState(null);
   const [error, setError] = useState("");
   const [interval, setInterval] = useState("");
   const [drawer, setDrawer] = useState(null);
-  const [sourceEditor, setSourceEditor] = useState(null);
   const [setupOpen, setSetupOpen] = useState(false);
   const [feishuAdding, setFeishuAdding] = useState(false);
   const [removeOpen, setRemoveOpen] = useState(false);
@@ -84,14 +102,20 @@ export function FeishuPanel({ api, toast, snapshot, config, onSaveConfig, onSave
   const [authBusy, setAuthBusy] = useState("");
   const [authChecking, setAuthChecking] = useState(false);
   const [qr, setQr] = useState(null);
+  const [privateOpen, setPrivateOpen] = useState(false);
+  const [privateBusy, setPrivateBusy] = useState(false);
+  const [privateError, setPrivateError] = useState("");
   const addButton = useRef(null);
   const authorized = Boolean(auth?.userReady && auth?.openId);
+  const canBindPrivate = Boolean(auth?.ready && auth.appId && snapshot.managed && snapshot.connected);
   const canScan = Boolean(auth?.installed && auth?.botReady);
   const feishuRegistered = Boolean(config?.rules?.channels?.feishu);
   const feishuConfigured = Boolean(settings?.configured);
   const feishuRestore = Boolean(settings?.restore);
-  const showFeishu = feishuRegistered || feishuConfigured || feishuRestore || feishuAdding;
-  const canRemove = feishuRegistered || feishuConfigured || feishuRestore;
+  const externalPrivate = snapshot.feishu?.privateReceiverState === "external";
+  const privateConfigured = Boolean(snapshot.feishu?.privateReceiverConfigured);
+  const canRemove = feishuRegistered || feishuConfigured || feishuRestore || privateConfigured;
+  const showFeishu = canRemove || feishuAdding;
   const owner = settings?.owner ?? (authorized ? { id: auth.openId, name: "本人", kind: "user" } : null);
   const wrongAccount = authorized && settings?.owner && settings.owner.id !== auth.openId;
   const intervalChanged = settings?.configured && settings.interval !== null && Number(interval) !== settings.interval;
@@ -132,9 +156,23 @@ export function FeishuPanel({ api, toast, snapshot, config, onSaveConfig, onSave
     return () => { current = false; };
   }, [snapshot.connected, snapshot.restartRequired]);
   useEffect(() => {
-    onEditingChange?.(Boolean(drawer || sourceEditor || setupOpen || restoreOpen || removeOpen || qr || intervalChanged || savingInterval));
+    onEditingChange?.(Boolean(drawer || setupOpen || restoreOpen || removeOpen || privateOpen || qr || intervalChanged || savingInterval));
     return () => onEditingChange?.(false);
-  }, [drawer, sourceEditor, setupOpen, restoreOpen, removeOpen, qr, intervalChanged, savingInterval, onEditingChange]);
+  }, [drawer, setupOpen, restoreOpen, removeOpen, privateOpen, qr, intervalChanged, savingInterval, onEditingChange]);
+
+  async function configurePrivate(enabled) {
+    setPrivateBusy(true);
+    setPrivateError("");
+    try {
+      await api("/feishu/private", "POST", { enabled });
+      setPrivateOpen(false);
+      toast(enabled ? "私聊接收已启用，正在连接飞书" : "已关闭私聊接收");
+    } catch (cause) {
+      setPrivateError(cause.message);
+    } finally {
+      setPrivateBusy(false);
+    }
+  }
 
   async function authorization(action) {
     setAuthBusy(action);
@@ -157,7 +195,7 @@ export function FeishuPanel({ api, toast, snapshot, config, onSaveConfig, onSave
       }
     } catch (cause) {
       setAuthError(action === "apply" && !auth?.notification && cause.status === 404
-        ? "请退出并重新打开 AJinOS，再开启私聊通知。"
+        ? "请退出并重新打开 AJinOS，再开启卡片通知。"
         : cause.message);
     } finally {
       setAuthBusy("");
@@ -255,10 +293,13 @@ export function FeishuPanel({ api, toast, snapshot, config, onSaveConfig, onSave
   const notification = auth?.notification;
   const hasNotification = notification?.configured && notification.accountMatches;
   const canConfigureNotification = notification?.canConfigure ?? (snapshot.managed && snapshot.connected);
+  const capabilities = feishuCapabilities(snapshot, snapshot.state);
+  const privateConfirmText = privateConfigured ? "重新绑定并启用" : "绑定并启用";
   const groups = settings?.groups ?? [];
   const restoreGroupCount = settings?.restore?.groups?.length ?? 0;
   const removeParts = [
-    notification?.configured && "私聊通知",
+    privateConfigured && "私聊接收",
+    notification?.configured && "卡片通知",
     settings?.configured && `群聊采集${groups.length ? `（${groups.length} 个群聊）` : ""}`,
   ].filter(Boolean);
   const removeDescription = removeParts.length
@@ -271,15 +312,13 @@ export function FeishuPanel({ api, toast, snapshot, config, onSaveConfig, onSave
     <div className="sc-container channels-page" data-drawer-open={Boolean(drawer)}>
       <style>{channelCss}</style>
       <header className="sc-header channels-heading">
-        <div><h1>消息渠道</h1><p>使用内置消息中心，连接外部通知和消息来源。</p></div>
-        <button
-          className="channels-outline"
-          type="button"
-          disabled={Boolean(drawer)}
-          onClick={() => setSetupOpen(true)}
-        >
-          <IconPlus aria-hidden="true" /> 添加其他来源
-        </button>
+        <h1>消息渠道</h1>
+        <div className="sc-header-actions">
+          <Button theme="borderless" disabled={Boolean(drawer)} onClick={onOpenAdvanced}>高级配置</Button>
+          <button className="channels-outline" type="button" disabled={Boolean(drawer)} onClick={() => setSetupOpen(true)}>
+            <IconPlus aria-hidden="true" /> 添加其他来源
+          </button>
+        </div>
       </header>
       <DesktopReceiver />
       {showFeishu && (
@@ -290,7 +329,6 @@ export function FeishuPanel({ api, toast, snapshot, config, onSaveConfig, onSave
             <div className="channels-provider">
               <h2 id="feishu-channel-name">飞书</h2>
               {authorized && <span className="channels-badge is-success"><IconTickCircle aria-hidden="true" />已授权</span>}
-              {!canRemove && <span className="channels-badge">待配置</span>}
             </div>
             <p className="channels-account">
               {authorized && <IconUser size="small" aria-hidden="true" />}
@@ -319,44 +357,81 @@ export function FeishuPanel({ api, toast, snapshot, config, onSaveConfig, onSave
             </div>
           </div>
         )}
-        <div className="channels-purpose">
-          <IconComment aria-hidden="true" /><span>私聊通知</span>
-          {hasNotification && auth.restartRequired && canConfigureNotification ? (
-            <Button className="channels-row-action" size="small" onClick={onRequestEngineRestart}>重启引擎以生效</Button>
-          ) : hasNotification ? (
-            <span className={`channels-row-action channels-badge ${snapshot.connected ? "is-success" : ""}`}>
-              {snapshot.connected ? "已配置" : "引擎未启动"}
-            </span>
-          ) : authorized && auth.ready && canConfigureNotification ? (
-            <Button className="channels-row-action" size="small" disabled={Boolean(qr || (authBusy && authBusy !== "apply"))}
+        <FeishuCapability
+          id="feishu-private-messages" status={capabilities.privateMessages} icon={<IconComment />}
+          description={externalPrivate ? "由已配置的外部飞书插件管理。" : "接收绑定账号的文字私聊。任务结果、失败原因和提问都会回到原会话。"}
+          action={!externalPrivate && <Button size="small" disabled={Boolean(drawer)} onClick={() => {
+            setPrivateError("");
+            setPrivateOpen(true);
+          }}>{privateConfigured ? "管理私聊" : "配置私聊"}</Button>}
+        >
+          {snapshot.feishu?.privateReceiverError && <Banner type="warning" closeIcon={null} description={snapshot.feishu.privateReceiverError} />}
+        </FeishuCapability>
+        <FeishuCapability
+          id="feishu-card-notifications" status={capabilities.notifications} icon={<IconBell />}
+          description="向你的飞书发送待办和任务结果，支持在卡片上回复。"
+          action={hasNotification && auth.restartRequired && canConfigureNotification ? (
+            <Button size="small" onClick={onRequestEngineRestart}>重启引擎以生效</Button>
+          ) : !hasNotification && authorized && auth.ready && canConfigureNotification ? (
+            <Button size="small" disabled={Boolean(qr || (authBusy && authBusy !== "apply"))}
               loading={authBusy === "apply"} onClick={() => authorization("apply")}>
-              {notification?.configured ? "改用当前飞书账号" : "开启私聊通知"}
+              {notification?.configured ? "改用当前飞书账号" : "开启卡片通知"}
             </Button>
+          ) : null}
+        />
+        <FeishuCapability
+          id="feishu-group-collection" status={capabilities.groups} icon={<IconUserGroup />}
+          description="按设定的时间读取指定群聊，可选全部消息或只采集 @ 消息。"
+          action={settings?.restore ? (
+            <button className="channels-outline" type="button" disabled={!authorized || Boolean(wrongAccount)}
+              onClick={() => setRestoreOpen(true)}>恢复已保存的群</button>
           ) : (
-            <span className="channels-row-action sc-muted">
-              {!authorized ? (canScan ? "请先扫码授权" : "请先按上面的指引装好飞书") : !auth.ready ? "飞书应用未就绪" : !snapshot.connected ? "请先启动引擎" : "请在引擎端配置"}
-            </span>
-          )}
-        </div>
-        <div className="channels-purpose">
-          <IconUserGroup aria-hidden="true" /><span>群聊采集</span>
-          {groups.length > 0 && <span className="sc-muted">{groups.length} 个群</span>}
-          {settings?.restore ? (
-            <button className="channels-outline channels-row-action" type="button" disabled={!authorized || Boolean(wrongAccount)}
-              onClick={() => setRestoreOpen(true)}>
-              恢复已保存的群
+            <button className="channels-outline" type="button" ref={addButton} aria-expanded={drawer?.kind === "add"}
+              disabled={!authorized || !settings || Boolean(wrongAccount) || Boolean(drawer) || savingInterval}
+              onClick={() => setDrawer({ kind: "add", trigger: addButton.current })}>
+              <IconPlus aria-hidden="true" /> 添加采集群
             </button>
-          ) : <button
-            className="channels-outline channels-row-action"
-            type="button"
-            ref={addButton}
-            aria-expanded={drawer?.kind === "add"}
-            disabled={!authorized || !settings || Boolean(wrongAccount) || Boolean(drawer) || savingInterval}
-            onClick={() => setDrawer({ kind: "add", trigger: addButton.current })}
-          >
-            <IconPlus aria-hidden="true" /> 添加采集群
-          </button>}
-        </div>
+          )}
+        >
+          {wrongAccount && <Banner type="warning" closeIcon={null} description="当前授权账号与采集账号不同。切回原飞书账号后可添加新群。" />}
+          {error && <Banner type="danger" closeIcon={null} description={error} extra={<Button size="small" onClick={load}>重试</Button>} />}
+          {settings?.configured && (
+            <div className="channels-group-settings">
+              <div className="channels-table-wrap">
+                <table className="feishu-table" aria-label="采集群聊">
+                  <thead><tr><th scope="col">群聊</th><th scope="col">采集范围</th><th scope="col">@ 对象</th><th scope="col">操作</th></tr></thead>
+                  <tbody>
+                    {groups.map((group) => (
+                      <tr key={group.id}>
+                        <th scope="row">{group.name}</th>
+                        <td><span className="channels-badge">{shortMode(group.mode)}</span></td>
+                        <td>{group.mode === "mentions" ? group.targets.map((target) => target.name).join("、") : "—"}</td>
+                        <td><Button size="small" disabled={Boolean(drawer) || savingInterval} onClick={(event) => setDrawer({ kind: "edit", group, trigger: event.currentTarget })}>编辑</Button></td>
+                      </tr>
+                    ))}
+                    {!groups.length && <tr><td colSpan={4} className="feishu-empty">暂无采集群聊</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+              <form className="channels-actions" onSubmit={saveInterval}>
+                <label id="feishu-scan-interval-label" htmlFor="feishu-scan-interval">扫描周期</label>
+                <Select
+                  id="feishu-scan-interval"
+                  aria-labelledby="feishu-scan-interval-label"
+                  value={interval}
+                  disabled={savingInterval || settings.interval === null}
+                  onChange={(value) => setInterval(String(value ?? ""))}
+                  optionList={settings.interval === null
+                    ? [{ value: "", label: "自定义采集时间" }]
+                    : settings.intervals.map((n) => ({ value: String(n), label: `每 ${n} 分钟` }))}
+                  style={{ width: 132 }}
+                />
+                {settings.interval !== null && <span className="sc-muted" title={settings.timezone}>09:30–18:30</span>}
+                <Button htmlType="submit" size="small" disabled={Boolean(drawer) || savingInterval || !intervalChanged}>保存周期</Button>
+              </form>
+            </div>
+          )}
+        </FeishuCapability>
         <div className="channels-remove-row">
           {canRemove ? (
             <Button theme="borderless" type="danger" size="small" disabled={Boolean(drawer) || removing}
@@ -382,7 +457,6 @@ export function FeishuPanel({ api, toast, snapshot, config, onSaveConfig, onSave
           ))}
         </section>
       )}
-      {wrongAccount && <Banner type="warning" closeIcon={null} description="当前授权账号与采集账号不同。切回原飞书账号后可添加新群。" />}
       {!qr && authError && <Banner type="danger" closeIcon={null} description={authError}
         extra={!auth && <Button size="small" onClick={loadAuth}>重试</Button>} />}
       {qr && <Modal title="飞书扫码授权" visible okText={SCAN_CONFIRM_TEXT} onOk={() => authorization("complete")}
@@ -401,48 +475,6 @@ export function FeishuPanel({ api, toast, snapshot, config, onSaveConfig, onSave
           {authError && <Banner type="danger" closeIcon={null} description={authError} />}
         </div>
       </Modal>}
-      {error && <Banner type="danger" closeIcon={null} description={error} extra={<Button size="small" onClick={load}>重试</Button>} />}
-      {settings?.configured && (
-        <section className="sc-card channels-groups" aria-label="已启用的群">
-          <div className="sc-card-head"><h2>采集群聊</h2></div>
-          {!snapshot.connected && <p className="sc-muted">引擎未启动，启动后按定时规则采集。</p>}
-          <div className="channels-table-wrap">
-            <table className="feishu-table" aria-label="采集群聊">
-              <thead><tr><th scope="col">群聊</th><th scope="col">采集范围</th><th scope="col">@ 对象</th><th scope="col">操作</th></tr></thead>
-              <tbody>
-                {groups.map((group) => (
-                  <tr key={group.id}>
-                    <th scope="row">{group.name}</th>
-                    <td><span className="channels-badge">{shortMode(group.mode)}</span></td>
-                    <td>{group.mode === "mentions" ? group.targets.map((target) => target.name).join("、") : "—"}</td>
-                    <td><Button size="small" disabled={Boolean(drawer) || savingInterval} onClick={(event) => setDrawer({ kind: "edit", group, trigger: event.currentTarget })}>编辑</Button></td>
-                  </tr>
-                ))}
-                {!groups.length && <tr><td colSpan={4} className="feishu-empty">暂无采集群聊</td></tr>}
-              </tbody>
-            </table>
-          </div>
-          <details className="channels-details">
-            <summary>扫描设置</summary>
-            <form className="channels-actions" onSubmit={saveInterval}>
-              <label id="feishu-scan-interval-label" htmlFor="feishu-scan-interval">扫描周期</label>
-              <Select
-                id="feishu-scan-interval"
-                aria-labelledby="feishu-scan-interval-label"
-                value={interval}
-                disabled={savingInterval || settings.interval === null}
-                onChange={(value) => setInterval(String(value ?? ""))}
-                optionList={settings.interval === null
-                  ? [{ value: "", label: "自定义定时规则" }]
-                  : settings.intervals.map((n) => ({ value: String(n), label: `每 ${n} 分钟` }))}
-                style={{ width: 132 }}
-              />
-              {settings.interval !== null && <span className="sc-muted" title={settings.timezone}>09:30–18:30</span>}
-              <Button htmlType="submit" size="small" disabled={Boolean(drawer) || savingInterval || !intervalChanged}>保存周期</Button>
-            </form>
-          </details>
-        </section>
-      )}
       {drawer && (
         <FeishuGroupDrawer
           api={api} initial={drawer.group ?? null} groups={groups} owner={owner}
@@ -451,20 +483,36 @@ export function FeishuPanel({ api, toast, snapshot, config, onSaveConfig, onSave
       )}
       {setupOpen && (
         <NotificationChannelSheet api={api} snapshot={snapshot} onClose={() => setSetupOpen(false)} onSaved={savedNotification}
-          onAddFeishu={addFeishu} feishuActive={showFeishu}
-          onCustomSource={() => { setSetupOpen(false); setSourceEditor({ kind: "source" }); }} />
+          onAddFeishu={addFeishu} feishuActive={showFeishu} />
       )}
       <Modal title="移除飞书渠道" visible={removeOpen} okText="移除" cancelText="取消" okType="danger"
         confirmLoading={removing} onOk={removeFeishu} onCancel={() => !removing && setRemoveOpen(false)}>
         <p>{removeDescription}</p>
         <p className="sc-muted">移除后可以从「添加其他来源」重新接入飞书。</p>
       </Modal>
+      <Modal title="飞书私聊接收" visible={privateOpen} okText={privateConfirmText}
+        cancelText="取消" confirmLoading={privateBusy}
+        okButtonProps={{ "aria-label": privateConfirmText, disabled: !canBindPrivate }}
+        cancelButtonProps={{ "aria-label": "取消", disabled: privateBusy }}
+        onOk={() => configurePrivate(true)} onCancel={() => !privateBusy && setPrivateOpen(false)}>
+        <div className="channels-guide" aria-label="私聊接收设置步骤">
+          <ol>
+            <li>在飞书开放平台打开当前自建应用，启用机器人并申请 <code>im:message.p2p_msg:readonly</code> 和 <code>im:message:send_as_bot</code> 权限。</li>
+            <li>在「事件与回调」选择长连接，添加「接收消息」事件 <code>im.message.receive_v1</code>，发布应用版本。</li>
+            <li>点击绑定。显示「监听中」后，在飞书里给机器人发一条文字测试。</li>
+          </ol>
+          <p>{!auth?.ready || !auth.appId ? "请先回到消息渠道绑定飞书应用并完成扫码授权。" : !snapshot.managed || !snapshot.connected
+            ? "请先启动 Studio 自管引擎。" : <>将绑定账号 {auth.userName || "本人"} 与应用 <code>{auth.appId}</code>。</>}</p>
+          {privateConfigured && <div><Button theme="borderless" type="danger" disabled={privateBusy}
+            onClick={() => configurePrivate(false)}>关闭接收</Button></div>}
+        </div>
+        {privateError && <Banner type="danger" closeIcon={null} description={privateError} />}
+      </Modal>
       <Modal title="恢复群聊采集" visible={restoreOpen} onOk={restoreGroups} onCancel={() => !restoring && setRestoreOpen(false)}
         okText="恢复采集" cancelText="取消" confirmLoading={restoring}>
         <p className="sc-muted">从恢复时开始采集以下群的新消息。</p>
         <ul>{settings?.restore?.groups.map((group) => <li key={group.id}>{group.name} · {shortMode(group.mode)}</li>)}</ul>
       </Modal>
-      <ConnectionSheet editor={sourceEditor} config={config} onSaveConfig={onSaveConfig} onClose={() => setSourceEditor(null)} />
     </div>
   );
 }

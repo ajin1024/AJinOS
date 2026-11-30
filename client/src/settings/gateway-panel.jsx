@@ -76,10 +76,7 @@ export function GatewayPanel({ config, onSaveConfig, onEditingChange }) {
   return (
     <div className="sc-container">
       <header className="sc-header">
-        <div>
-          <h1>项目识别网关</h1>
-          <p>配置首次会话识别执行器与模型，维护进入任务队列前的文本拦截规则。</p>
-        </div>
+        <p>设置新会话如何识别归属项目，以及消息入队前的文本拦截规则。</p>
         <div className="sc-header-actions">
           {dirty && (
             <Button
@@ -97,7 +94,7 @@ export function GatewayPanel({ config, onSaveConfig, onEditingChange }) {
             </Button>
           )}
           <Button theme="solid" loading={busy} onClick={save}>
-            保存网关规则
+            保存设置
           </Button>
         </div>
       </header>
@@ -111,11 +108,12 @@ export function GatewayPanel({ config, onSaveConfig, onEditingChange }) {
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, marginBottom: 14 }}>
           <div>
-            <label htmlFor="gateway-agent" style={{ display: "block", fontSize: 12.5, fontWeight: 560, marginBottom: 4 }}>
+            <label id="gateway-agent-label" htmlFor="gateway-agent" style={{ display: "block", fontSize: 12.5, fontWeight: 560, marginBottom: 4 }}>
               识别执行器
             </label>
             <Select
               id="gateway-agent"
+              aria-labelledby="gateway-agent-label"
               value={agentId}
               onChange={(v) => setAgentId(String(v ?? ""))}
               style={{ width: "100%" }}

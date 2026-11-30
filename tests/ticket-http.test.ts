@@ -141,6 +141,29 @@ test("a channel closes a ready ticket only from the message it delivered", async
   assert.equal(getView().get("cards", card.id)!.version, 2, "the delivered card is queued to be redrawn in place");
 });
 
+test("only the owner can trace a platform message to the card delivered by that channel", async () => {
+  reset();
+  execute("ingest", ["app", { id: "lookup", type: "normal.new", subject: "#lookup" }], Date.now());
+  const job = execute("claimNext", ["w1", "lookup-claim"], Date.now());
+  execute(
+    "finish",
+    [job.run, job.token, { outcome: "done", task: complete, notice: [{ title: "结果", text: "完成", fyi: true }] }],
+    Date.now(),
+  );
+  const card = await nextCard(chat);
+  const lookup = "/v1/cards/delivery?channel=chat&ref=message-1";
+  await call(`/v1/cards/${card.id}/delivered`, chat, { version: card.version, ref: "message-1" });
+  assert.equal((await call(lookup, chat)).status, 401);
+  assert.deepEqual((await call(lookup)).json.card, {
+    id: card.id,
+    result: true,
+    ticket: job.ticket.id,
+    rule: job.rule.name,
+    lane: "#lookup",
+  });
+  assert.equal((await call(lookup.replace("channel=chat", "channel=plain"))).json.card, null);
+});
+
 test("the owner closes from the card too; a loose card and a missing one are refused", async () => {
   reset();
   execute("ingest", ["app", { id: "http-own-close", type: "normal.new", subject: "#http-own-close" }], Date.now());

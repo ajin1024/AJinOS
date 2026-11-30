@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { RouteExperiencePanel } from "./route-experience-panel.jsx";
 import { Banner, Button, Input, Modal, Select, Tag, TextArea } from "@douyinfe/semi-ui";
 
 const KIND_LABELS = { preference: "偏好", decision: "决策", experience: "经验" };
@@ -15,6 +16,7 @@ const fieldRow = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minma
 
 export function MemoryPanel({ config, api, toast, onOpenTicket }) {
   const [items, setItems] = useState([]);
+  const [experiences, setExperiences] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState("");
@@ -40,8 +42,9 @@ export function MemoryPanel({ config, api, toast, onOpenTicket }) {
     setLoading(true);
     setError("");
     try {
-      const data = await api("/memories");
+      const [data, routes] = await Promise.all([api("/memories"), api("/route-experiences")]);
       setItems(data.memories || []);
+      setExperiences(routes.experiences || []);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -319,7 +322,7 @@ export function MemoryPanel({ config, api, toast, onOpenTicket }) {
     <div className="sc-container">
       <header className="sc-header">
         <div>
-          <h1>长期记忆档案</h1>
+          <h1>长期记忆</h1>
           <p>
             跨任务沉淀你的个人偏好、历史决策与项目规矩。只有本人确认生效的条目才会在新话题启动时作为只读背景资料注入，不修改规则与权限。
           </p>
@@ -335,6 +338,7 @@ export function MemoryPanel({ config, api, toast, onOpenTicket }) {
       </header>
 
       {error && <Banner type="danger" description={error} closeIcon={null} />}
+      <RouteExperiencePanel api={api} projects={projects} entries={experiences} refresh={load} toast={toast} />
 
       {showCreate && (
         <section className="sc-card">

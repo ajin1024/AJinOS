@@ -18,8 +18,11 @@ import { MessageRouter } from "./router.mjs";
 import { GatewayActivity, readWorkbenchData } from "./workbench-data.mjs";
 import { versionOf } from "./versions.mjs";
 import { TaskWorkflow } from "./task-workflow.mjs";
-import { completeFeishuQrLogin, getFeishuAuthStatus, startFeishuQrLogin } from "./feishu-auth.mjs";
+import { completeFeishuQrLogin, findLarkCli, getFeishuAuthStatus, startFeishuQrLogin } from "./feishu-auth.mjs";
 import { feishuGroupSettings } from "./feishu-group-settings.mjs";
+import { feishuPrivateAccount, openFeishuPrivate } from "./feishu-private.mjs";
+import { feishuTaskReplies } from "./feishu-task-replies.mjs";
+import { proposalMessages } from "./config-proposal.mjs";
 import { channelAddress, dingTalkKeyword, notificationPlatforms } from "./src/channel-platforms.mjs";
 import { readOutput } from "./output.mjs";
 import { AttachmentStore } from "./attachments.mjs";
@@ -30,6 +33,7 @@ import { discoveryName, ownerProof } from "./studio-mcp.mjs";
 import { withStudioDefaults } from "./src/island-presets.mjs";
 import { EXECUTOR_PRESETS, IMPORTED_EXECUTOR_PREFIX } from "./src/executor-presets.mjs";
 import { executorReferences, modelExecutorFor } from "./src/flow-executors.mjs";
+import { blockedTerm } from "./src/gateway-policy.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const digest = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -163,7 +167,7 @@ export async function startStudio({
         if (!existsSync(readme))
           writeFileSync(
             readme,
-            `# ${p.name}\n\n用 ${p.name} 自带的 MCP 查看配置、校验并提交配置建议。在系统配置中审核和应用。\n`,
+            `# ${p.name}\n\n用 ${p.name} 自带的 MCP 查看配置、校验并提交配置建议。本人可在已绑定的飞书私聊中引用差异并回复「应用」或「放弃」，也可打开「待我处理」。\n`,
           );
       } else if (!existsSync(readme)) writeFileSync(readme, `# ${p.name}\n`);
     }
@@ -303,6 +307,8 @@ export async function startStudio({
     enginePid: engine?.pid ?? null,
     engineStopped,
     restartRequired,
+    configProposal: previewConfigurationDraft(),
+    feishu: feishuStatus(),
     facts,
     topics: topics(),
     taskWorkflows: workflow.records(),
@@ -372,6 +378,8 @@ export async function startStudio({
       }
     }
     if (closed) return null;
+    feishuPrivate.setAvailable(canListenToFeishu());
+    if (canListenToFeishu()) feishuPrivate.sync(latest);
     broadcast("snapshot", view());
     return view();
   }
@@ -518,6 +526,7 @@ export async function startStudio({
         if (!closed && !engineStopped && !controller.signal.aborted) {
           online = false;
           connectionError = error.message;
+          feishuPrivate.setAvailable(false);
           broadcast("snapshot", view());
         }
       }
@@ -558,6 +567,7 @@ export async function startStudio({
       if (engine === child) engine = null;
       online = false;
       appliedCapacity = null;
+      feishuPrivate.setAvailable(false);
       scheduleRefresh();
     });
     for (let i = 0; i < 60; i++) {
@@ -569,7 +579,7 @@ export async function startStudio({
         await sleep(200);
       }
     }
-    throw new Error("引擎启动超时，请查看连接页的引擎日志");
+    throw new Error("引擎启动超时。请在「能力与沙箱 → 系统配置」开启开发者模式，再打开「引擎日志」。");
   }
   async function stopEngine() {
     if (!engine || engine.exitCode !== null || engine.signalCode !== null) return;
@@ -591,6 +601,7 @@ export async function startStudio({
     engineChanging = true;
     try {
       if (action !== "start") {
+        await feishuPrivate.stop();
         await stopEngine();
         online = false;
         engineStopped = true;
@@ -604,6 +615,7 @@ export async function startStudio({
       return await refresh();
     } finally {
       engineChanging = false;
+      scheduleRefresh();
     }
   }
   const staticFiles = new Map([
@@ -678,12 +690,11 @@ export async function startStudio({
       throw statusError(400, error.message);
     }
   }
-  function saveConfig(body, saveRelated, checkDraft) {
-    return enqueueConfigWrite(() => writeConfig(body, saveRelated, checkDraft));
+  function saveConfig(body, saveRelated) {
+    return enqueueConfigWrite(() => writeConfig(body, saveRelated));
   }
 
-  async function writeConfig(body, saveRelated, checkDraft) {
-    checkDraft?.();
+  async function writeConfig(body, saveRelated) {
     const before = workspace();
     if (body.revision !== digest(before)) throw statusError(409, "配置已被其他窗口修改，请重新载入后再保存");
     const next = checkedWorkspace(body.value);
@@ -803,6 +814,12 @@ export async function startStudio({
     });
   }
   const configurationDraft = () => (existsSync(draftPath) ? jsonFile(draftPath) : null);
+  function previewConfigurationDraft() {
+    const draft = configurationDraft();
+    if (!draft) return null;
+    const { id, summary, changes, revision } = draft;
+    return { id, summary, changes, stale: revision !== digest(workspace()) };
+  }
   function proposeConfiguration({ revision, value, summary }) {
     return enqueueConfigWrite(() => {
       const before = workspace();
@@ -813,10 +830,12 @@ export async function startStudio({
       const changes = configurationChanges(before, after);
       if (!changes.length) throw statusError(400, "配置没有变化");
       const existing = configurationDraft();
-      const id = digest({ revision, after, summary });
-      if (existing?.id === id) return { id };
-      if (existing) throw statusError(409, "已有一条待审核的配置建议，请先在 Studio 中处理");
+      if (existing?.revision === revision && existing.summary === summary && digest(existing.value) === digest(after))
+        return { id: existing.id };
+      if (existing) throw statusError(409, "已有一条待审核的配置建议，请先在飞书私聊或「待我处理」处理");
+      const id = randomUUID();
       atomic(draftPath, { id, revision, value: after, summary, changes });
+      scheduleRefresh();
       return { id };
     });
   }
@@ -826,7 +845,40 @@ export async function startStudio({
     return draft;
   }
   const discardDraft = () => rmSync(draftPath, { force: true });
-  const feishuLark = () => hubConfig().channels?.feishu?.lark || hubConfig().channels?.feishu?.chat?.lark;
+  function reviewConfiguration(id, action) {
+    return enqueueConfigWrite(async () => {
+      const draft = requireDraft(id);
+      if (action === "apply") return writeConfig(draft, discardDraft);
+      discardDraft();
+      scheduleRefresh();
+      return { ok: true };
+    });
+  }
+  const feishuLark = () => hubConfig().channels?.feishu?.lark || hubConfig().channels?.feishu?.chat?.lark || feishuPrivate.program;
+  const privateTasks = feishuTaskReplies({ gateway, call });
+  const feishuPrivate = openFeishuPrivate({
+    home, atomic, changed: scheduleRefresh, log: remember, receive: receiveFeishuMessage,
+    syncTasks: privateTasks.sync,
+    async syncProposal({ app, owner }, send) {
+      const draft = configurationDraft();
+      if (!draft) return;
+      const key = `feishu-proposal:${app}:${owner}:${draft.id}`;
+      if (gateway.read(key)) return;
+      const parts = proposalMessages(draft);
+      for (const [i, part] of parts.entries()) {
+        const ref = await send(key + ":" + i, part);
+        if (i === parts.length - 1) {
+          gateway.record(`feishu-private:${ref}`, { proposal: draft.id });
+          gateway.record(key, { ref });
+        }
+      }
+    },
+    rememberReply(ref, id) {
+      const record = gateway.read(`feishu-private:${id}`);
+      if (record && !gateway.read(`feishu-private:${ref}`)) gateway.record(`feishu-private:${ref}`, record);
+    },
+    authStatus: (lark) => getFeishuAuthStatus({ lark }),
+  });
   const feishuGroups = feishuGroupSettings({
     home,
     workspace,
@@ -839,6 +891,147 @@ export async function startStudio({
       return managed && source?.name === "local" && source.key ? worker?.name : null;
     },
   });
+  function feishuNotificationConfigured(connection, rules) {
+    return Boolean(connection?.key && connection.user && rules.channels?.feishu);
+  }
+  function canListenToFeishu() {
+    if (!managed || !online || closed || engineStopped || switching || engineChanging) return false;
+    const { source, channels } = hubConfig();
+    return source?.name === "local" && Boolean(source.key) && channels?.feishu?.use !== "feishu-studio";
+  }
+  async function feishuResultTopic(ref, origin) {
+    for (const [id, channel] of Object.entries(hubConfig().channels || {})) {
+      if ((channel.use ?? id) !== "feishu" || (channel.user && channel.user !== origin.owner)) continue;
+      const query = new URLSearchParams({ channel: id, ref });
+      const { card } = await call("GET", `/v1/cards/delivery?${query}`);
+      if (!card?.result || !card.ticket) continue;
+      const program = channel.lark && channel.lark !== "lark-cli" ? channel.lark : findLarkCli();
+      if (program !== feishuPrivate.program) {
+        const account = feishuPrivateAccount(await getFeishuAuthStatus({ lark: program }));
+        if (account?.app !== origin.app || (channel.user ?? account.owner) !== origin.owner) continue;
+      }
+      const topic = card.lane?.slice(card.lane.indexOf(":") + 1);
+      const binding = topic && gateway.binding(topic);
+      if (!binding || card.lane !== `${binding.project}:${topic}`)
+        throw statusError(409, "这张结果卡没有可续聊的工作台话题，请在原任务来源继续。");
+      const rule = binding.rule ?? (await gateway.choose(workspace(), { conversation: topic, text: "" })).rule;
+      const latestRun = await workflow.latestRunForTopic(topic);
+      if (rule !== card.rule || latestRun?.ticket !== card.ticket)
+        throw statusError(409, "这张卡的工单或执行规则已变更，请在工作台查看原工单。");
+      return { topic };
+    }
+    return null;
+  }
+  async function receiveFeishuMessage({ id, text, origin, parent, replyIds }) {
+    if (!canListenToFeishu()) throw statusError(503, "当前工作台无法接收私聊");
+    const key = `feishu-private:${id}`;
+    const saved = gateway.read(key);
+    if (saved) return saved.reply;
+    const quoted = parent && gateway.read(`feishu-private:${parent}`);
+    if (quoted?.proposal) {
+      if (!["应用", "确认", "放弃"].includes(text)) return "请引用配置差异消息，回复「应用」或「放弃」。";
+      let reply;
+      let afterRestart = false;
+      try {
+        const discard = text === "放弃";
+        const result = await reviewConfiguration(quoted.proposal, discard ? "discard" : "apply");
+        reply = discard ? "配置建议已放弃。" : "配置已保存。";
+        if (result.restartRequired) {
+          afterRestart = true;
+          try {
+            const state = await changeEngine("restart");
+            reply += state.connected && !state.restartRequired ? "引擎已重启，新配置已加载。" : "尚未确认引擎重新连接。";
+          } catch (error) {
+            reply += "引擎重启未完成：" + error.message;
+          }
+        }
+      } catch (error) {
+        if (error.status !== 409) throw error;
+        reply = configurationDraft()?.id === quoted.proposal
+          ? `配置未应用：${error.message}。可回复「放弃」，再让助手按最新配置提交。`
+          : "这条配置建议已处理。";
+      }
+      gateway.record(key, { reply });
+      return afterRestart ? { text: reply, afterRestart } : reply;
+    }
+    if (quoted?.card) {
+      if (blockedTerm(workspace(), text)) return "答复含有你设置的拦截词，请修改后再引用原提问回复。";
+      const index = quoted.options.findIndex((option, i) => text === String(i + 1) || text === option);
+      const answer = await call("POST", `/v1/cards/${quoted.card}/answer`, index < 0 ? { text } : { choice: index });
+      const reply = answer.changed ? "已收到你的答复，任务会接着处理。" : "这个问题已经处理过了。";
+      gateway.record(key, { reply, topic: quoted.topic });
+      scheduleRefresh();
+      return reply;
+    }
+    const intake = quoted?.intake;
+    let previous;
+    if (!intake) {
+      for (const ref of replyIds) {
+        previous = gateway.read(`feishu-private:${ref.key}`);
+        if (previous?.topic || previous?.discussionId) break;
+        previous = await feishuResultTopic(ref.remoteId, origin);
+        if (previous) break;
+      }
+    }
+    if (intake) {
+      const current = gateway.read(`request:${intake.id}`);
+      if (!["needsProject", "needsConfirmation"].includes(current?.state) || current.text !== intake.text)
+        return "这条补充请求已经处理过了，请查看最新回复。";
+    }
+    const project = intake?.projects.find((p, i) => [p.id, p.name, String(i + 1)].includes(text));
+    const content = intake ? `${intake.text}\n补充：${text}` : text;
+    if ([...content].length > MESSAGE_TEXT_LIMIT)
+      return "原需求和补充合计超过 4000 字。请引用原提问，缩短补充内容后重发。";
+    const result = await router.message({
+      id: intake?.id || id, text: content,
+      ...(intake && { mode: "task", ...(project && { project: project.id }) }),
+      ...(previous?.topic && { topic: previous.topic }),
+      ...(previous?.discussionId && { discussionId: previous.discussionId }),
+    }, project ? { selectionText: intake.text } : undefined);
+    const projects = result.kind === "intake" && !result.needsConfirmation
+      ? workspace().projects.filter((p) => p.role !== "integration").map(({ id, name }) => ({ id, name })) : [];
+    const rule = result.topic && gateway.binding(result.topic)?.rule;
+    const dispatched = result.kind === "task" && result.routed?.includes(rule);
+    const reply = dispatched
+      ? "已收到，任务已进入 AJinOS 工作台。" + (result.experienceId ? `\n${result.reason}` : "")
+      : result.kind === "task" ? "已收到，但对应项目规则没有派单，请检查规则是否暂停或变更。"
+      : result.kind === "intake"
+        ? ["AJinOS 需要补充信息。", result.reason, ...projects.map((p, i) => `${i + 1}. ${p.name}`),
+          "请引用这条消息，回复补充说明或所选项目。"].filter(Boolean).join("\n")
+        : result.kind === "plan"
+          ? "AJinOS 已生成计划草案，请在工作台打开并确认。"
+          : result.reply || "AJinOS 已收到，请在工作台查看处理结果。";
+    const start = intake?.origin || origin;
+    if (dispatched) privateTasks.track(result.event, result.topic, rule, start);
+    const record = { reply, topic: result.topic, discussionId: result.discussionId,
+      ...(result.kind === "intake" && { intake: {
+        id: result.id, text: gateway.read(`request:${result.id}`).text, origin: start, projects,
+      } }) };
+    gateway.record(key, record);
+    if (intake && result.topic) gateway.record(`feishu-private:${intake.id}`, record);
+    scheduleRefresh();
+    return reply;
+  }
+  function feishuStatus() {
+    const connection = hubConfig().channels?.feishu;
+    const current = workspace();
+    const notificationConfigured = feishuNotificationConfigured(connection, current.rules);
+    let groupCount;
+    try {
+      groupCount = feishuGroups.activeGroupCount(current);
+    } catch {
+      groupCount = null;
+    }
+    const privateStatus = feishuPrivate.state();
+    const legacy = notificationConfigured && connection.use === "feishu-studio";
+    return {
+      privateReceiverConfigured: privateStatus.configured || legacy,
+      privateReceiverState: legacy ? "external" : privateStatus.state,
+      privateReceiverError: privateStatus.error,
+      notificationConfigured,
+      groupCount,
+    };
+  }
   function outputs(id) {
     return readOutput(home, id);
   }
@@ -952,6 +1145,7 @@ export async function startStudio({
           input: requestInput,
           text: body.text,
           candidates: chosen.candidates,
+          ...(newIntake && !body.project && chosen.clues?.length && { clues: chosen.clues }),
           reason: chosen.reason,
         });
         scheduleRefresh();
@@ -1004,6 +1198,11 @@ export async function startStudio({
         const at = new Date().toISOString();
         db.exec("BEGIN IMMEDIATE");
         try {
+          if (newIntake && !gateway.binding(topic)) {
+            if (body.project && (routing.ownerChoice || routing.viaRouter))
+              gateway.experiences.learnChoice(project, body.id, routing.selectionText ?? body.text, body.topic);
+            if (chosen.experienceId) gateway.experiences.used(chosen.experienceId, body.id, body.text);
+          }
           gateway.bind(topic, {
             project: project.id,
             flow: chosen.flow.id,
@@ -1020,6 +1219,7 @@ export async function startStudio({
             executor: chosen.executor || null,
             reason: chosen.reason,
             profileVersion: chosen.profileVersion || null,
+            ...(chosen.experienceId && { experienceId: chosen.experienceId }),
             at,
           });
           db.prepare(
@@ -1061,13 +1261,15 @@ export async function startStudio({
             ? { reactivated: true, ticketNumber: prepared.task.ticket?.number || null }
             : workflow.recordTopicReactivation(prepared, body.text)
           : { reactivated: false };
+        const assignment = prior ? gateway.read(`message:${body.id}`) || chosen : chosen;
         const result = {
           ...answer,
           project: project.id,
           topic,
           flow: chosen.flow.id,
           complexity: chosen.complexity || null,
-          reason: chosen.reason,
+          reason: assignment.reason,
+          ...(assignment.experienceId && { experienceId: assignment.experienceId }),
           ...(reactivation.reactivated ? { reactivated: true, ticketNumber: reactivation.ticketNumber } : {}),
         };
         db.prepare("UPDATE messages SET result=? WHERE id=?").run(JSON.stringify(result), body.id);
@@ -1167,25 +1369,14 @@ export async function startStudio({
       }
       if (req.method === "POST" && route === "/api/mcp/proposal")
         return reply(await proposeConfiguration(await readBody(req)));
-      if (req.method === "GET" && route === "/api/config/draft") {
-        const draft = configurationDraft();
-        if (!draft) return reply(null);
-        const { id, summary, changes, revision } = draft;
-        return reply({ id, summary, changes, stale: revision !== digest(workspace()) });
-      }
+      if (req.method === "GET" && route === "/api/config/draft") return reply(previewConfigurationDraft());
       if (req.method === "POST" && route === "/api/config/draft/apply") {
         const { id } = await readBody(req);
-        return reply(await saveConfig(requireDraft(id), discardDraft, () => requireDraft(id)));
+        return reply(await reviewConfiguration(id, "apply"));
       }
       if (req.method === "POST" && route === "/api/config/draft/discard") {
         const { id } = await readBody(req);
-        return reply(
-          await enqueueConfigWrite(() => {
-            requireDraft(id);
-            discardDraft();
-            return { ok: true };
-          }),
-        );
+        return reply(await reviewConfiguration(id, "discard"));
       }
       if (req.method === "GET" && route === "/api/agents/discover") {
         const providers = await discoverProviders({ registeredAgents: workspace().rules.agents });
@@ -1288,11 +1479,10 @@ export async function startStudio({
       if (req.method === "GET" && route === "/api/feishu/auth/status") {
         const status = await getFeishuAuthStatus({ lark: feishuLark() });
         const connection = hubConfig().channels?.feishu;
-        const channel = workspace().rules.channels?.feishu;
         return reply({
           ...status,
           notification: {
-            configured: Boolean(connection?.key && connection.user && channel),
+            configured: feishuNotificationConfigured(connection, workspace().rules),
             accountMatches: Boolean(status.openId && status.openId === connection?.user),
             canConfigure: managed && online,
           },
@@ -1301,13 +1491,31 @@ export async function startStudio({
       }
       if (req.method === "POST" && route === "/api/feishu/auth/qr") {
         const body = await readBody(req);
-        const lark = body?.lark || hubConfig().channels?.feishu?.lark || hubConfig().channels?.feishu?.chat?.lark;
+        const lark = body?.lark || feishuLark();
         return reply(await startFeishuQrLogin({ lark }));
       }
       if (req.method === "POST" && route === "/api/feishu/auth/complete") {
         const body = await readBody(req);
-        const lark = body?.lark || hubConfig().channels?.feishu?.lark || hubConfig().channels?.feishu?.chat?.lark;
+        const lark = body?.lark || feishuLark();
         return reply(await completeFeishuQrLogin({ lark, deviceCode: body?.deviceCode }));
+      }
+      if (req.method === "POST" && route === "/api/feishu/private") {
+        const body = await readBody(req);
+        if (typeof body?.enabled !== "boolean") throw statusError(400, "请选择是否启用私聊接收");
+        return reply(await enqueueConfigWrite(async () => {
+          let account = null;
+          if (body.enabled) {
+            if (!canListenToFeishu())
+              throw statusError(409, "请启动 Studio 自管引擎并保留本机来源。已有外部私聊插件时请在原插件处配置。");
+            account = feishuPrivateAccount(await getFeishuAuthStatus({ lark: feishuLark() }));
+            if (!account) throw statusError(409, "请先绑定飞书应用并完成扫码授权。");
+            if (!canListenToFeishu()) throw statusError(409, "引擎状态已改变，请重新启用私聊接收。");
+          }
+          await feishuPrivate.configure(account);
+          feishuPrivate.setAvailable(canListenToFeishu());
+          scheduleRefresh();
+          return feishuStatus();
+        }));
       }
       if (req.method === "POST" && route === "/api/feishu/auth/apply") {
         if (!managed || !online) throw statusError(409, "请先启动本机引擎，再配置飞书私聊通知");
@@ -1351,6 +1559,7 @@ export async function startStudio({
       if (req.method === "POST" && route === "/api/reset") {
         const body = await readBody(req);
         if (body?.confirm !== true) throw statusError(400, "请明确确认后再执行初始化");
+        if (feishuPrivate.busy) throw statusError(409, "还有私聊消息正在处理，请稍后重试。");
         const keepProjects = body?.keepProjects === true;
         const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
         const backupDir = path.join(home, `backup-reset-${stamp}`);
@@ -1362,13 +1571,15 @@ export async function startStudio({
           "hub.db",
           "studio.db",
           path.basename(draftPath),
+          path.basename(feishuPrivate.file),
         ]) {
           const src = path.join(home, name);
           if (existsSync(src)) copyFileSync(src, path.join(backupDir, name));
         }
         const before = workspace();
+        await feishuPrivate.configure(null);
         if (managed) await stopEngine();
-        db.exec("DELETE FROM messages; DELETE FROM topics; DELETE FROM gateway_facts; DELETE FROM project_profile_cache;");
+        db.exec("DELETE FROM messages; DELETE FROM topics; DELETE FROM gateway_facts; DELETE FROM project_profile_cache; DELETE FROM feishu_task_replies;");
         pendingMessages.clear();
         const fresh = createDefaults(home, { includeAutoloop: managed });
         if (keepProjects && Array.isArray(before.projects) && before.projects.length) {
@@ -1435,6 +1646,8 @@ export async function startStudio({
         return reply(await feishuGroups.restore(await readBody(req)));
       if (req.method === "POST" && route === "/api/feishu/remove") {
         const view = await feishuGroups.remove(await readBody(req));
+        await feishuPrivate.configure(null);
+        scheduleRefresh();
         return reply({ ...view, configuration: configuration(), restartRequired });
       }
       const groupMembers = /^\/api\/feishu-groups\/(oc_[\w-]+)\/members$/.exec(route);
@@ -1587,7 +1800,7 @@ export async function startStudio({
         res.end(readFileSync(record.path));
         return;
       }
-      if (req.method === "POST" && route === "/api/messages") return reply(await submitMessage(await readBody(req)));
+      if (req.method === "POST" && route === "/api/messages") return reply(await submitMessage(await readBody(req), false, { ownerChoice: true }));
       if (req.method === "POST" && route === "/api/router/message") return reply(await router.message(await readBody(req)));
       if (req.method === "GET" && route === "/api/router/history")
         return reply({ history: router.history(), usage: router.todayUsage(workspace().rules.timezone) });
@@ -1598,6 +1811,14 @@ export async function startStudio({
             .all()
             .map((message) => ({ ...message, attachments: parseAttachments(message.attachments) })),
         );
+      if (route === "/api/route-experiences") {
+        if (req.method === "GET") return reply({ experiences: gateway.experiences.list() });
+        if (req.method === "POST") return reply({ experience: gateway.experiences.manual(workspace(), await readBody(req)) });
+      }
+      if (req.method === "GET" && route === "/api/route-experience-sources")
+        return reply({ sources: gateway.experiences.sources() });
+      const experienceId = /^\/api\/route-experiences\/([a-f0-9]{64})$/.exec(route)?.[1];
+      if (experienceId && req.method === "DELETE") return reply(gateway.experiences.remove(experienceId));
       if (req.method === "GET" && route === "/api/memories") {
         return reply({
           memories: memories.list({
@@ -1722,7 +1943,10 @@ export async function startStudio({
     clearInterval(autoAcceptTimer);
     clearTimeout(refreshPending);
     for (const client of clients) client.end();
+    const stoppingFeishu = feishuPrivate.stop();
     await gateway.close();
+    await stoppingFeishu;
+    await feishuPrivate.drain();
     await Promise.allSettled([
       ...pendingProfiles.values(),
       ...[...pendingMessages.values()].map((entry) => entry.promise),
@@ -1742,14 +1966,16 @@ export async function startStudio({
     try {
       if (!managed || (!engine && online)) throw new Error("当前中台由其他进程管理，不能通过桌面端切换版本");
       if (!engine) throw new Error("引擎尚未启动，启动引擎并确认任务空闲后再更新");
-      if (activeWrites || pendingMessages.size || pendingProfiles.size)
+      if (activeWrites || pendingMessages.size || pendingProfiles.size || feishuPrivate.busy)
         throw new Error("还有请求正在处理，请完成后再切换版本");
       const live = await call("GET", "/v1/state");
       if (["running", "queued", "unknown"].some((key) => live.totals[key] > 0))
         throw new Error("还有执行中、排队或状态不明的任务，请任务空闲后再切换版本");
+      await feishuPrivate.stop();
       await stopEngine();
     } catch (error) {
       switching = false;
+      scheduleRefresh();
       throw error;
     }
   }
@@ -1757,6 +1983,7 @@ export async function startStudio({
     if (!switching) return;
     switching = false;
     if (managed && !engine) await startEngine();
+    scheduleRefresh();
   }
   return { url: origin, home, close, prepareSwitch, cancelSwitch };
 }

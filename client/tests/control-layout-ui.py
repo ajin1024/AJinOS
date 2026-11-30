@@ -44,7 +44,7 @@ with running_studio("studio-control-layout-") as url, TemporaryDirectory(prefix=
     expect(page.get_by_role("heading", name="任务流转", exact=True)).to_be_visible()
     rail = page.get_by_role("navigation", name="主导航")
     expect(rail.locator(".nav-item")).to_have_count(3)
-    assert rail.locator(".nav-item").evaluate_all("items => items.map(item => item.getAttribute('aria-label'))") == ["工作台", "对话", "能力与沙箱"]
+    assert rail.locator(".nav-item").evaluate_all("items => items.map(item => item.getAttribute('aria-label'))") == ["工作台", "对话", "管理中心"]
     expect(rail.get_by_role("button", name="工作台")).to_have_attribute("aria-current", "page")
     assert round(rail.bounding_box()["width"]) == 52
     controls = rail.get_by_role("group", name="应用控制")
@@ -55,13 +55,20 @@ with running_studio("studio-control-layout-") as url, TemporaryDirectory(prefix=
     engine = controls.locator("#engine-power")
     expect(engine).to_have_attribute("title", "引擎在线")
     engine.click()
-    stop = page.get_by_role("dialog", name="停止引擎")
-    expect(stop).to_be_visible()
-    stop.get_by_role("button", name="取消").click()
-    expect(stop).to_be_hidden()
+    controls_dialog = page.get_by_role("dialog", name="管理引擎")
+    expect(controls_dialog).to_be_visible()
+    controls_dialog.get_by_role("button", name="取消").click()
+    expect(controls_dialog).to_be_hidden()
     expect(engine).to_have_attribute("data-engine-state", "online")
+    initial_pid = state(page)["enginePid"]
     engine.click()
-    stop.get_by_role("button", name="停止引擎", exact=True).click()
+    with page.expect_response(lambda r: r.url.endswith("/api/engine/restart")) as restarted:
+        controls_dialog.get_by_role("button", name="重启引擎", exact=True).click()
+    assert restarted.value.ok
+    wait_online(page)
+    assert state(page)["enginePid"] != initial_pid
+    engine.click()
+    controls_dialog.get_by_role("button", name="停止引擎", exact=True).click()
     expect(engine).to_have_accessible_name("启动引擎", timeout=30000)
     page.goto(url + "/#projects")
     expect(page.get_by_text("中台暂未连接", exact=False)).to_have_count(1)
@@ -84,9 +91,10 @@ with running_studio("studio-control-layout-") as url, TemporaryDirectory(prefix=
     expect(page.locator(".receipt").filter(has_text=title).get_by_role("button", name="通过验收")).to_be_enabled(timeout=30000)
 
     for theme in ("light", "dark"):
-        if theme == "dark":
-            rail.get_by_role("button", name="切换外观主题").click()
-            rail.get_by_role("radio", name="夜间").click()
+        for _ in range(3):
+            if rail.locator("#rail-theme").get_attribute("data-theme-mode") == theme:
+                break
+            rail.locator("#rail-theme").click()
         expect(page.locator("html")).to_have_attribute("data-theme", theme)
         page.goto(url + "/#messages")
         expect(page.locator(".mc-stage .view-header")).to_be_visible()
@@ -160,23 +168,23 @@ with running_studio("studio-control-layout-") as url, TemporaryDirectory(prefix=
         drawer.get_by_role("button", name="关闭详情").click()
 
         page.goto(url + "/#projects")
-        expect(rail.get_by_role("button", name="能力与沙箱")).to_have_attribute("aria-current", "page")
-        settings = page.get_by_role("navigation", name="能力与沙箱导航")
+        expect(rail.get_by_role("button", name="管理中心")).to_have_attribute("aria-current", "page")
+        settings = page.get_by_role("navigation", name="管理中心导航")
         expect(settings.get_by_role("button")).to_have_text([
-            "项目管理", "执行器", "长期记忆档案", "规则与定时", "项目识别网关", "来源与通知",
-            "飞书群聊采集", "运行环境与引擎", "引擎日志", "高级 JSON 与版本",
+            "执行器", "项目管理", "长期记忆", "事件规则", "定时任务", "消息渠道", "系统配置",
         ])
         expect(settings.locator('[data-settings-section="projects"]')).to_have_attribute("aria-current", "page")
         capture(page, target, f"{theme}-settings")
 
         for bookmark, section in (
             ("#settings", "projects"), ("#projects/orders", "projects"), ("#rules", "rules"),
-            ("#connections", "connections"), ("#agents", "agents"), ("#feishu-groups", "feishu"), ("#memory", "memory"),
+            ("#connections", "feishu"), ("#agents", "agents"), ("#settings/gateway", "agents"),
+            ("#feishu-groups", "feishu"), ("#memory", "memory"),
         ):
             page.goto(url + "/" + bookmark)
             expect(settings.locator(f'[data-settings-section="{section}"]')).to_have_attribute("aria-current", "page")
         page.set_viewport_size({"width": 390, "height": 900})
-        toggle = page.get_by_role("button", name=re.compile("能力与沙箱导航"))
+        toggle = page.get_by_role("button", name=re.compile("管理中心导航"))
         expect(toggle).to_be_visible()
         toggle.click()
         expect(settings).to_be_visible()

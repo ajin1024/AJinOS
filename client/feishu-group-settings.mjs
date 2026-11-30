@@ -35,8 +35,7 @@ export function feishuGroupSettings({ home, workspace, digest, saveConfig, atomi
       : null;
   }
 
-  function load() {
-    const current = workspace();
+  function load(current = workspace()) {
     const agent = current.rules.agents[readerId];
     const script = agent?.command?.[1];
     if (
@@ -145,6 +144,11 @@ export function feishuGroupSettings({ home, workspace, digest, saveConfig, atomi
 
   return {
     view,
+    activeGroupCount(current) {
+      if (!current.rules.rules.some((rule) => rule.to === readerId && rule.when.cron)) return 0;
+      const value = load(current);
+      return value ? value.settings.groups.filter(({ id }) => !value.settings.excludeChats?.includes(id)).length : 0;
+    },
     async search(body) {
       const query = typeof body?.query === "string" ? body.query.trim() : "";
       if (!query || [...query].length > 64) throw error(400, "请输入 1–64 个字的群聊名称");
@@ -204,7 +208,7 @@ export function feishuGroupSettings({ home, workspace, digest, saveConfig, atomi
       };
       if (!value) {
         if (hasScanRules(current) || existsSync(file))
-          throw error(409, "发现旧的采集配置，请先在规则与定时中检查");
+          throw error(409, "发现旧的采集配置，请先在定时任务中检查");
         registerCollector(next);
       } else {
         next.rules.agents[readerId].command = command;

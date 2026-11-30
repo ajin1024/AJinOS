@@ -62,10 +62,13 @@ function QueueSection({ title, count, children }) {
   );
 }
 
-export function InboxView({ inbox, replyProps, receiptProps, intakeProps }) {
+export function InboxView({ inbox, proposalCard, replyProps, receiptProps, intakeProps }) {
   return (
     <div className="scroller inbox-scroll">
       <div className="inbox-content">
+        <QueueSection title="配置建议" count={inbox.configProposal ? 1 : 0}>
+          {proposalCard}
+        </QueueSection>
         <QueueSection title="待拍板" count={inbox.approvals.length}>
           {inbox.approvals.map((entry) => (
             <ApprovalCard key={entry.card.id} entry={entry} replyProps={replyProps} onThread={receiptProps.onThread} />

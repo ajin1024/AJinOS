@@ -183,6 +183,23 @@
   gap: 9px;
   margin-left: auto;
 }
+#app .shell[data-window-overlay] {
+  --window-buttons-width: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+  .studio-header,
+  .mc-stage .view-header {
+    app-region: drag;
+    user-select: none;
+  }
+  .studio-header :is(a, button, nav),
+  .mc-stage .view-header button {
+    app-region: no-drag;
+  }
+  .studio-header-actions,
+  .mc-stage:not(.has-drawer) .view-header,
+  .mc-stage.has-drawer .drawer-head {
+    padding-right: var(--window-buttons-width);
+  }
+}
 .studio-header-actions :is(.studio-pending-capsule, .studio-engine-capsule) {
   display: inline-flex;
   align-items: center;
@@ -282,17 +299,6 @@ body.station-view #drawer.studio-other-drawer {
 }
 .sc-menu-toggle {
   display: none;
-}
-.runtime-theme-row {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  padding: 15px 0;
-  border-block: 1px solid var(--ui-line);
-  margin: 12px 0;
-}
-.runtime-theme-row .studio-theme-pills {
-  width: min(360px, 65%);
 }
 #app .kb-board:not(.kb-board-empty) {
   grid-template-columns: repeat(4, minmax(180px, 1fr));
@@ -523,18 +529,6 @@ body.station-view #drawer.studio-other-drawer {
   box-shadow: none;
   padding: 4px 0 12px;
 }
-#app .sc-runtime .sc-card:first-of-type > .sc-card-head {
-  padding: 10px 14px;
-  background: var(--ui-panel);
-  border: 1px solid var(--ui-line);
-  border-radius: 8px;
-}
-.runtime-engine-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
 #app .sc-runtime .sc-grid-2 {
   display: flex;
   flex-direction: column;
@@ -551,21 +545,6 @@ body.station-view #drawer.studio-other-drawer {
 }
 #app .sc-runtime .sc-card > div:has(> label) > p {
   grid-column: 2;
-}
-#app .runtime-theme-row {
-  flex-wrap: wrap;
-  gap: 8px 20px;
-}
-#app .runtime-theme-row .studio-theme-pills {
-  width: auto;
-  max-width: 100%;
-}
-#app .runtime-theme-row .studio-theme-pill {
-  white-space: nowrap;
-}
-#app .sc-runtime .sc-header-actions .semi-button-tertiary {
-  color: var(--ui-secondary);
-  background: var(--ui-surface);
 }
 @media (min-width: 960px) {
   #app .tc-tools {
@@ -615,14 +594,6 @@ body.station-view #drawer.studio-other-drawer {
   }
   #app .sc-main {
     padding-inline: 12px;
-  }
-  #app .runtime-theme-row {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-  #app .runtime-theme-row .studio-theme-pill {
-    padding-inline: 6px;
-    font-size: 11px;
   }
 
 }
