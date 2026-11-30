@@ -1,5 +1,6 @@
 // Prevents regressions where Feishu CLI QR-code login fails to locate lark-cli, parse device flow URL/code,
 // or report authenticated openId for one-click channel setup.
+// Applying the authorization requires Studio to have received its first Hub snapshot.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -57,6 +58,13 @@ if (domain === "auth" && action === "status") {
       method, headers: { cookie, "x-studio-action": "1", "content-type": "application/json" },
       body: method === "GET" ? undefined : JSON.stringify(body),
     });
+    const readyBy = Date.now() + 12000;
+    let connection = await (await request("/state", undefined, "GET")).json();
+    while (!connection.connected && Date.now() < readyBy) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      connection = await (await request("/state", undefined, "GET")).json();
+    }
+    assert.equal(connection.connected, true, connection.connectionError);
     const applied = await request("/feishu/auth/apply", { lark: cli });
     assert.equal(applied.status, 200, await applied.clone().text());
     const saved = await applied.json();
