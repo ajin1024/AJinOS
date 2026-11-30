@@ -1,7 +1,10 @@
 // Prevent manual imports from overwriting another profile or silently running with the project's model or effort.
+// Windows can deny replacing rules.json while another process briefly has the file open.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -9,6 +12,57 @@ import { startDemoStudio as startStudio } from "./studio-fixtures.mjs";
 import { validateWorkspace } from "../config.mjs";
 import { workbenchModel } from "../src/workbench-state.mjs";
 import { executorChoicesFor } from "../src/tasks/task-handoff.mjs";
+
+test("Windows saves an executor change while a reader briefly holds rules.json", {
+  skip: process.platform !== "win32",
+  timeout: 20000,
+}, async () => {
+  const home = mkdtempSync(path.join(tmpdir(), "studio-executor-save-"));
+  const rulesPath = path.join(home, "rules.json");
+  const studio = await startStudio({ home, port: 0, autostart: false });
+  let reader, exited;
+  try {
+    const landing = await fetch(studio.url);
+    await landing.text();
+    const cookie = landing.headers.get("set-cookie").split(";")[0];
+    const headers = { cookie, "x-studio-action": "1", "content-type": "application/json" };
+    const config = await (await fetch(studio.url + "/api/config", { headers })).json();
+    const lock = `
+$file = $env:AJINOS_TEST_RULES
+$stream = [IO.File]::Open($file, 'Open', 'Read', 'Read')
+try {
+  [Console]::WriteLine('locked')
+  $until = [DateTime]::UtcNow.AddSeconds(5)
+  while (!(Test-Path -LiteralPath ($file + '.tmp')) -and [DateTime]::UtcNow -lt $until) {
+    Start-Sleep -Milliseconds 10
+  }
+  Start-Sleep -Milliseconds 120
+} finally { $stream.Dispose() }
+`;
+    reader = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", lock], {
+      env: { ...process.env, AJINOS_TEST_RULES: rulesPath },
+      stdio: ["ignore", "pipe", "inherit"],
+      windowsHide: true,
+    });
+    exited = once(reader, "exit");
+    const [ready] = await Promise.race([once(reader.stdout, "data"), exited]);
+    assert.match(String(ready), /locked/);
+    const installed = await fetch(studio.url + "/api/agents/import", {
+      method: "POST", headers,
+      body: JSON.stringify({ providerId: "codex", name: "独立执行器", model: "gpt-6.2-sol", effort: "high", access: "read" }),
+    });
+    const result = await installed.json();
+    assert.equal(installed.status, 200, JSON.stringify(result));
+    assert.equal(JSON.parse(readFileSync(rulesPath, "utf8")).agents[result.agentId].model, "gpt-6.2-sol");
+    assert.equal((await (await fetch(studio.url + "/api/config", { headers })).json()).revision, result.revision);
+    assert.notEqual(result.revision, config.revision);
+  } finally {
+    if (reader && reader.exitCode === null) reader.kill();
+    await exited;
+    await studio.close();
+    rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
 
 test(
   "imports independent Codex profiles and runs each with its configured arguments",
