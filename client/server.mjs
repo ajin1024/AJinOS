@@ -718,14 +718,29 @@ export async function startStudio({
       if (runtime.source?.name === id) delete runtime.source;
     }
     atomic(path.join(home, "studio.previous.json"), before);
-    try {
-      atomic(workspacePath, next);
-      atomic(rulesPath, next.rules);
-      saveRelated?.();
-    } catch (error) {
-      atomic(workspacePath, before);
-      atomic(rulesPath, before.rules);
-      throw error;
+    for (let attempt = 0; ; attempt++) {
+      let rulesSaved = false;
+      try {
+        atomic(workspacePath, next);
+        atomic(rulesPath, next.rules);
+        rulesSaved = true;
+        saveRelated?.();
+        break;
+      } catch (error) {
+        atomic(workspacePath, before);
+        if (rulesSaved) atomic(rulesPath, before.rules);
+        // Windows can forbid replacing rules.json while the Hub or another process is reading it.
+        if (
+          process.platform !== "win32" ||
+          rulesSaved ||
+          attempt === 5 ||
+          error.code !== "EPERM" ||
+          error.syscall !== "rename" ||
+          error.dest !== rulesPath
+        ) throw error;
+        await sleep(50);
+        if (body.revision !== digest(workspace())) throw statusError(409, "配置已被其他窗口修改，请重新载入后再保存");
+      }
     }
     if (next.runtime.capacity !== before.runtime.capacity && runtime.worker) {
       runtime.worker.capacity = next.runtime.capacity;
